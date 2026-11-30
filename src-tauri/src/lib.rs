@@ -538,6 +538,25 @@ fn open_ieum_explorer(app: AppHandle) -> Result<(), String> {
     )
 }
 
+/// 이음 탐색기의 사용자 페이지를 별도 창으로 엽니다. 허용 목록 밖의 경로는 열지 않습니다.
+#[tauri::command]
+fn open_ieum_page(app: AppHandle, page: String) -> Result<(), String> {
+    let (path, title) = ieum_page(&page).ok_or("허용되지 않은 페이지입니다.")?;
+    let label = format!("ieum-{page}");
+    open_safe_site(app, &label, &format!("https://iem.aah.name{path}"), title)
+}
+
+fn ieum_page(page: &str) -> Option<(&'static str, &'static str)> {
+    match page {
+        "learn" => Some(("/learn", "이음 배우기")),
+        "checkin" => Some(("/checkin", "이음 출석 체크")),
+        "names" => Some(("/names", ".ieum 이름 서비스")),
+        "transparency" => Some(("/transparency", "이음 투명성 대시보드")),
+        "dev" => Some(("/dev", "이음 개발 놀이터")),
+        _ => None,
+    }
+}
+
 #[tauri::command]
 fn open_aah_club(app: AppHandle) -> Result<(), String> {
     open_safe_site(
@@ -609,6 +628,7 @@ pub fn run() {
             clear_call_audit,
             open_aah_site,
             open_ieum_explorer,
+            open_ieum_page,
             open_aah_club,
             check_wallet_update,
             install_wallet_update
@@ -629,6 +649,14 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ieum_pages_are_allowlisted() {
+        assert_eq!(ieum_page("checkin").map(|p| p.0), Some("/checkin"));
+        assert!(ieum_page("admin").is_none());
+        assert!(ieum_page("../admin").is_none());
+        assert!(ieum_page("").is_none());
+    }
 
     #[test]
     fn rpc_url_rejects_unsafe_schemes_and_credentials() {

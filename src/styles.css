@@ -187,3 +187,8 @@ code { overflow-wrap:anywhere; color:#c6d9e8; }.balance-card img { width:88px; h
 .app-version small { width:100%; color:#526b7f; }
 .backup-challenge{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}.backup-challenge label{font-size:.85rem}.compact-card{margin-top:16px}.danger-zone{border:1px solid #7f1d1d;border-radius:12px;padding:12px}.danger-zone>*+*{margin-top:10px}@media(max-width:640px){.backup-challenge{grid-template-columns:1fr}}
 .vault-import summary{display:grid;gap:4px;cursor:pointer;list-style:none}.vault-import summary::-webkit-details-marker{display:none}.vault-import summary span{color:#7d93a9;font-size:12px}.vault-import .import-body{margin-top:18px}
+.balance-card .my-name { display:block; margin:-8px 0 6px; color:#b7fbe0; font-size:18px; }
+.site-card h3 { margin:22px 0 10px; }
+.site-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
+.site-links button { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; }
+.site-links small { color:#9fb9c4; font-weight:400; }

@@ -19,6 +19,7 @@ import {
   validateTransfer
 } from "./wallet";
 import { parseHexQuantity, rpcCall } from "./rpc";
+import { primaryName, resolveRecipient } from "./names";
 import {
   assertNoPendingTransaction,
   assertSignedNonceReady,
@@ -132,6 +133,16 @@ interface WalletUpdateStatus {
   updateAvailable: boolean;
 }
 
+
+// 이음 탐색기(iem.aah.name)의 사용자 페이지. Rust 쪽 open_ieum_page 허용 목록과 같아야 합니다.
+const IEUM_PAGES = [
+  { id: "learn", label: "배우기", hint: "퀘스트로 이음 익히기" },
+  { id: "checkin", label: "출석 체크", hint: "매일 노드 담보 모으기" },
+  { id: "names", label: ".ieum 이름", hint: "긴 주소 대신 이름" },
+  { id: "transparency", label: "투명성", hint: "보상 재원과 돈의 흐름" },
+  { id: "dev", label: "개발 놀이터", hint: "브라우저에서 Solidity" }
+] as const;
+
 export default function App() {
   const [language] = useState<Language>(getLanguage);
   const [screen, setScreen] = useState<Screen>("home");
@@ -188,7 +199,8 @@ export default function App() {
   const [groupAmount, setGroupAmount] = useState("");
   const [profile, setProfile] = useState<UserProfile>(EMPTY_PROFILE);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [pendingTransfer, setPendingTransfer] = useState<{ to: string; amount: string } | null>(null);
+  const [pendingTransfer, setPendingTransfer] = useState<{ to: string; amount: string; name?: string } | null>(null);
+  const [myName, setMyName] = useState<string | null>(null);
   const sendInFlightRef = useRef(false);
   const [offlineUnsigned, setOfflineUnsigned] = useState<OfflineUnsignedTransaction | null>(null);
   const [offlineJson, setOfflineJson] = useState("");
@@ -231,6 +243,17 @@ export default function App() {
   const autoRefreshAddressRef = useRef("");
 
   const wallet = useMemo(() => (vault ? new Wallet(vault.privateKey) : null), [vault]);
+
+  // 이름 계약 조회는 지갑이 검증한 같은 RPC 의 eth_call 만 씁니다(거래·서명 없음).
+  const namesCall = (to: string, data: string) => rpcCall<string>(rpcUrl, "eth_call", [{ to, data }, "latest"]);
+
+  useEffect(() => {
+    if (!vault?.address || !networkOk) { setMyName(null); return; }
+    let alive = true;
+    void primaryName(vault.address, namesCall).then((name) => { if (alive) setMyName(name); });
+    return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vault?.address, rpcUrl, networkOk]);
 
   useEffect(() => {
     return installI18n(language);
@@ -757,12 +780,12 @@ export default function App() {
     }
   }
 
-  function requestSend(event: FormEvent) {
+  async function requestSend(event: FormEvent) {
     event.preventDefault();
     try {
-      const recipient = to.trim();
-      validateTransfer(recipient, amount);
-      setPendingTransfer({ to: recipient, amount: amount.trim() });
+      const recipient = await resolveRecipient(to, namesCall);
+      validateTransfer(recipient.address, amount);
+      setPendingTransfer({ to: recipient.address, name: recipient.name, amount: amount.trim() });
     } catch (error) {
       setMessage(String(error));
     }
@@ -884,7 +907,7 @@ export default function App() {
         throw new Error("노드가 송금 가능한 정상 상태인지 먼저 새로고침으로 확인해 주세요.");
       }
       setBusy(true);
-      const recipient = to.trim();
+      const recipient = (await resolveRecipient(to, namesCall)).address;
       const value = validateTransfer(recipient, amount);
       assertSufficientBalance(balance, value);
       const [chainHex, latestNonceHex, pendingNonceHex] = await Promise.all([
@@ -1025,6 +1048,13 @@ export default function App() {
       await invoke("open_aah_club");
       setMessage("AAH 길드 커뮤니티를 별도 보안 창으로 열었습니다.");
     } catch (error) { setMessage(`AAH 길드 커뮤니티 열기 실패: ${String(error)}`); }
+  }
+
+  async function openIeumPage(page: string, label: string) {
+    try {
+      await invoke("open_ieum_page", { page });
+      setMessage(`${label}을(를) 별도 보안 창으로 열었습니다.`);
+    } catch (error) { setMessage(`${label} 열기 실패: ${String(error)}`); }
   }
 
   async function beginUsdtDeposit() {
@@ -1410,6 +1440,7 @@ export default function App() {
       {tab === "wallet" && <>
       <section className="balance-card">
         <span>사용 가능 잔액</span><strong>{formatAah(balance)}</strong>
+        {myName && <b className="my-name">{myName}</b>}
         <code>{vault.address}</code>
         <div className="balance-actions"><button onClick={refresh} disabled={busy}>잔액 새로고침</button><button className="secondary" onClick={copyAddress}>주소 복사</button>{qr && <img src={qr} alt="내 지갑 주소 QR" />}</div>
       </section>
@@ -1452,7 +1483,7 @@ export default function App() {
         <section className="card">
           <h2>IEUM 보내기</h2>
           <form onSubmit={requestSend} className="stack">
-            <label>받는 주소<input value={to} onChange={(e) => { setTo(e.target.value); setPendingTransfer(null); }} placeholder="0x..." required /></label>
+            <label>받는 주소<input value={to} onChange={(e) => { setTo(e.target.value); setPendingTransfer(null); }} placeholder="0x... 또는 이름.ieum" required /></label>
             <label>수량<input value={amount} onChange={(e) => { setAmount(e.target.value); setPendingTransfer(null); }} inputMode="decimal" placeholder="0.0" required /></label>
             <p className="muted">기본 수수료: gas 21,000 × gasPrice 1 · IEUM Chain ID 21004</p>
             <button disabled={busy}>확인 후 전송</button>
@@ -1928,6 +1959,10 @@ export default function App() {
             <div><b>IEUM 공식 사이트</b><small>https://aah.name</small></div>
           </div>
           <button onClick={openAahSite}>IEUM 사이트 열기</button>
+          <h3>이음 탐색기 바로가기</h3>
+          <div className="site-links">
+            {IEUM_PAGES.map((page) => <button key={page.id} className="secondary" onClick={() => void openIeumPage(page.id, page.label)}><b>{page.label}</b><small>{page.hint}</small></button>)}
+          </div>
           <p className="muted">웹사이트 창은 지갑의 개인키·SEED·서명 기능에 접근할 수 없습니다. 사이트 창을 닫아도 지갑은 계속 실행됩니다.</p>
         </section>
       )}
@@ -1958,7 +1993,7 @@ export default function App() {
           <section className="modal card" role="dialog" aria-modal="true" aria-label="송금 최종 확인">
             <span className="eyebrow">마지막 확인</span>
             <h2>{pendingTransfer.amount} IEUM를 보낼까요?</h2>
-            <dl><dt>받는 주소</dt><dd><code>{pendingTransfer.to}</code></dd><dt>예상 수수료</dt><dd>0.000000000000021 IEUM</dd></dl>
+            <dl>{pendingTransfer.name && <><dt>받는 이름</dt><dd><b>{pendingTransfer.name}</b></dd></>}<dt>받는 주소</dt><dd><code>{pendingTransfer.to}</code></dd><dt>예상 수수료</dt><dd>0.000000000000021 IEUM</dd></dl>
             <p className="warning">블록체인 송금은 전송 후 취소할 수 없습니다.</p>
             {message && <p className="modal-message" role="status">{message}</p>}
             <div className="actions"><button onClick={send} disabled={busy}>{busy ? "네트워크에 제출 중…" : "확인하고 보내기"}</button><button className="secondary" onClick={() => setPendingTransfer(null)} disabled={busy}>취소</button></div>
