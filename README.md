@@ -1,6 +1,6 @@
-# IEUM Wallet v1.0.3.1
+# IEUM Wallet v1.0.3.2
 
-받은 거래를 포함한 온체인 내역과 Manager 연동 사용법은
+`.ieum` 이름으로 보내기와 이음 탐색기 바로가기는 [`docs/VERSION_1.0.3.2_IEUM_NAMES.md`](docs/VERSION_1.0.3.2_IEUM_NAMES.md),
 암호화 금고 파일 백업·SEED 재확인·비밀번호 변경과 안전 초기화는
 [`docs/VERSION_1.0.3.1_VAULT_RECOVERY_AND_PASSWORD.md`](docs/VERSION_1.0.3.1_VAULT_RECOVERY_AND_PASSWORD.md)를 참고하세요.
 
