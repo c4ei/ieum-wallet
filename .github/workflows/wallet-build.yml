@@ -164,9 +164,17 @@ jobs:
           cargo build --release --locked --manifest-path ieum-chain-source/Cargo.toml
           node scripts/stage-core-sidecar.mjs
       - run: node scripts/prepare-edition.mjs ${{ matrix.edition }}
-      - name: Refresh wallet Rust lockfile
-        working-directory: src-tauri
-        run: cargo generate-lockfile
+      # 커밋된 Cargo.lock 을 그대로 씁니다(매번 새로 만들면 tauri 크레이트가 npm 패키지보다 앞서 빌드 실패).
+      - name: Verify Tauri Rust and npm versions match
+        shell: bash
+        run: |
+          rust="$(awk '/^name = "tauri"$/{getline; gsub(/"/,"",$3); print $3; exit}' src-tauri/Cargo.lock)"
+          npm_api="$(node -p "require('./node_modules/@tauri-apps/api/package.json').version")"
+          echo "tauri crate $rust / @tauri-apps/api $npm_api"
+          if [ "${rust%.*}" != "${npm_api%.*}" ]; then
+            echo "Tauri major.minor mismatch: update Cargo.lock or package-lock.json together" >&2
+            exit 1
+          fi
       - name: Inject updater verification key
         env:
           TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
