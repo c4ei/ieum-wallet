@@ -26,6 +26,15 @@ const required = new Map([
   ["validate-release-upgrade.mjs", "이미 배포된 버전의 재사용을 차단해야 합니다."],
 ]);
 
+// Chain 운영 태그는 v1.0.19.0처럼 4자리입니다. 3자리만 받으면 옛 v0.23.x Core가 Normal에 들어갑니다.
+const coreTagPattern = String.raw`refs/tags/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\(\.[0-9][0-9]*\)\{0,1\}\)$`;
+for (const path of [workflowPath, ".github/workflows/sync-latest-chain.yml"]) {
+  const text = path === workflowPath ? workflow : await readFile(path, "utf8");
+  if (!text.includes(coreTagPattern)) {
+    throw new Error(`${path}: IEUM Core latest 해석은 4자리 Chain 태그(v1.0.19.0)를 포함해야 합니다.`);
+  }
+}
+
 for (const [pattern, message] of required) {
   if (!workflow.includes(pattern)) {
     throw new Error(`${workflowPath}: ${message} (missing: ${pattern})`);
