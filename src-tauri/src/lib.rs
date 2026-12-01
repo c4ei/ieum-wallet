@@ -358,6 +358,9 @@ async fn rpc_call(
         "eth_getTransactionByHash",
         "eth_getTransactionReceipt",
         "eth_blockNumber",
+        // 읽기 전용 계약 조회(.ieum 이름·공증·안전거래)와 계약 거래 전 시뮬레이션
+        "eth_call",
+        "eth_estimateGas",
         "ieum_nodeStatus",
         "ieum_syncStatus",
         "ieum_finalizedBlock",
@@ -553,6 +556,8 @@ fn ieum_page(page: &str) -> Option<(&'static str, &'static str)> {
         "names" => Some(("/names", ".ieum 이름 서비스")),
         "transparency" => Some(("/transparency", "이음 투명성 대시보드")),
         "dev" => Some(("/dev", "이음 개발 놀이터")),
+        "proof" => Some(("/proof", "이음 파일 공증")),
+        "escrow" => Some(("/escrow", "이음 안전거래")),
         _ => None,
     }
 }
@@ -653,6 +658,8 @@ mod tests {
     #[test]
     fn ieum_pages_are_allowlisted() {
         assert_eq!(ieum_page("checkin").map(|p| p.0), Some("/checkin"));
+        assert_eq!(ieum_page("escrow").map(|p| p.0), Some("/escrow"));
+        assert_eq!(ieum_page("proof").map(|p| p.0), Some("/proof"));
         assert!(ieum_page("admin").is_none());
         assert!(ieum_page("../admin").is_none());
         assert!(ieum_page("").is_none());

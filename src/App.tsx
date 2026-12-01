@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { Wallet, formatEther } from "ethers";
+import { Wallet, formatEther, toQuantity } from "ethers";
 import QRCode from "qrcode";
 import { invoke } from "@tauri-apps/api/core";
 import ieumOrbitLogo from "./assets/ieum-orbit-logo.png";
@@ -20,6 +20,8 @@ import {
 } from "./wallet";
 import { parseHexQuantity, rpcCall } from "./rpc";
 import { primaryName, resolveRecipient } from "./names";
+import ServicesPanel, { type SentContract } from "./ServicesPanel";
+import type { ContractTx } from "./services";
 import {
   assertNoPendingTransaction,
   assertSignedNonceReady,
@@ -99,7 +101,7 @@ import {
 } from "./offlineTransaction";
 
 type Screen = "home" | "create" | "restore";
-type Tab = "wallet" | "grow" | "exchange" | "reward" | "social" | "chat" | "site" | "profile";
+type Tab = "wallet" | "services" | "grow" | "exchange" | "reward" | "social" | "chat" | "site" | "profile";
 
 // 준비 중인 기능은 코드와 테스트를 유지하되 운영 UI에서는 노출하지 않는다.
 // 추후 빌드 환경변수를 true로 설정하면 다시 표시할 수 있다.
@@ -140,6 +142,8 @@ const IEUM_PAGES = [
   { id: "checkin", label: "출석 체크", hint: "매일 노드 담보 모으기" },
   { id: "names", label: ".ieum 이름", hint: "긴 주소 대신 이름" },
   { id: "transparency", label: "투명성", hint: "보상 재원과 돈의 흐름" },
+  { id: "proof", label: "파일 공증", hint: "파일이 그때 있었다는 증명" },
+  { id: "escrow", label: "안전거래", hint: "받고 나서 구매확정" },
   { id: "dev", label: "개발 놀이터", hint: "브라우저에서 Solidity" }
 ] as const;
 
@@ -862,6 +866,67 @@ export default function App() {
     }
   }
 
+  // 이음 서비스(공증·안전거래) 계약 거래. 송금과 같은 nonce·중복 제출·확정 확인 규칙을 따릅니다.
+  async function sendContract(tx: ContractTx, label: string): Promise<SentContract> {
+    if (!wallet || !vault) throw new Error("지갑 잠금을 먼저 해제해 주세요.");
+    if (sendInFlightRef.current) throw new Error("거래를 이미 제출하고 있습니다. 버튼을 다시 누르지 마세요.");
+    sendInFlightRef.current = true;
+    try {
+      if (!networkOk || !networkStatus?.readyForTransactions || networkStatus.recoveryActive) {
+        throw new Error("노드가 거래 가능한 정상 상태인지 지갑 탭에서 새로고침으로 먼저 확인해 주세요.");
+      }
+      setBusy(true);
+      const [latestNonceHex, pendingNonceHex, balanceHex] = await Promise.all([
+        rpcCall<string>(rpcUrl, "eth_getTransactionCount", [vault.address, "latest"]),
+        rpcCall<string>(rpcUrl, "eth_getTransactionCount", [vault.address, "pending"]),
+        rpcCall<string>(rpcUrl, "eth_getBalance", [vault.address, "latest"])
+      ]);
+      const latestNonce = parseHexQuantity(latestNonceHex);
+      const pendingNonce = parseHexQuantity(pendingNonceHex);
+      assertNoPendingTransaction(latestNonce, pendingNonce);
+      // 실행 전 시뮬레이션으로 계약 오류(권한·상태)를 미리 막고, 가스는 여유를 둡니다.
+      const estimate = parseHexQuantity(await rpcCall<string>(rpcUrl, "eth_estimateGas", [
+        { from: vault.address, to: tx.to, data: tx.data, value: toQuantity(tx.value) }
+      ]));
+      const gasLimit = (estimate * 12n) / 10n + 10_000n;
+      assertSufficientBalance(parseHexQuantity(balanceHex), tx.value, 1, gasLimit);
+      const raw = await wallet.signTransaction({
+        type: 0,
+        chainId: CHAIN_ID,
+        nonce: nonceToSafeNumber(pendingNonce),
+        to: tx.to,
+        data: tx.data,
+        value: tx.value,
+        gasLimit,
+        gasPrice: 1n
+      });
+      const hash = await rpcCall<string>(rpcUrl, "eth_sendRawTransaction", [raw]);
+      setTransferHistory(saveTransfer(vault.address, {
+        hash,
+        to: tx.to,
+        amount: formatEther(tx.value),
+        sentAt: new Date().toISOString(),
+        status: "pending",
+        rawTransaction: raw,
+        nonce: pendingNonce.toString()
+      }));
+      setMessage(`${label} 거래를 제출했습니다. 블록 확정을 확인하고 있습니다.`);
+      const status = await confirmTransaction(hash);
+      setTransferHistory(updateTransferStatus(vault.address, hash, status));
+      if (status !== "confirmed") throw new Error(confirmationMessage(status));
+      const receipt = await rpcCall<{ status?: string; logs?: { address: string; topics: string[] }[] }>(rpcUrl, "eth_getTransactionReceipt", [hash]);
+      setBalance(parseHexQuantity(await rpcCall<string>(rpcUrl, "eth_getBalance", [vault.address, "latest"])));
+      setMessage(`${label}: ${confirmationMessage(status)}`);
+      return { hash, logs: receipt?.logs ?? [] };
+    } catch (error) {
+      const friendly = submissionErrorMessage(error);
+      throw friendly === String(error) ? error : new Error(friendly);
+    } finally {
+      setBusy(false);
+      sendInFlightRef.current = false;
+    }
+  }
+
   async function rebroadcastTransfer(item: TransferHistoryItem) {
     if (!vault || !item.rawTransaction || busy || sendInFlightRef.current) return;
     sendInFlightRef.current = true;
@@ -1429,6 +1494,7 @@ export default function App() {
       <header><img className="logo" src={ieumOrbitLogo} alt="IEUM" /><div><h1>{profile.nickname || "IEUM Wallet"}</h1><p className={networkOk ? "online" : ""}>● {networkOk ? "IEUM 네트워크 연결됨" : "연결 확인 필요"}</p></div><LanguageSelect language={language} />{!networkOk && <button className="secondary small" onClick={() => setShowNetworkSettings(true)}>연결 문제</button>}<button className="secondary small" onClick={lock}>잠금</button></header>
       <nav className="tabs" aria-label="주요 기능">
         <button className={tab === "wallet" ? "active" : ""} onClick={() => setTab("wallet")}>지갑</button>
+        <button className={tab === "services" ? "active" : ""} onClick={() => setTab("services")}>이음 서비스</button>
         <button className={tab === "grow" ? "active" : ""} onClick={() => setTab("grow")}>이음마당</button>
         {showUsdtExchange && <button className={tab === "exchange" ? "active" : ""} onClick={() => setTab("exchange")}>USDT 교환</button>}
         {showAdRewards && <button className={tab === "reward" ? "active" : ""} onClick={() => setTab("reward")}>광고 보상</button>}
@@ -1613,6 +1679,16 @@ export default function App() {
           : <p className="muted">최근 전송 내역이 없습니다.</p>}
       </section>
       </>}
+      {tab === "services" && vault && (
+        <ServicesPanel
+          address={vault.address}
+          ready={!!wallet && networkOk && !!networkStatus?.readyForTransactions && !networkStatus.recoveryActive}
+          ethCall={namesCall}
+          resolveParty={(input) => resolveRecipient(input, namesCall)}
+          sendContract={sendContract}
+          copy={(text, label) => void navigator.clipboard.writeText(text).then(() => setMessage(`${label}를 복사했습니다.`), () => setMessage(text))}
+        />
+      )}
       {tab === "grow" && <div className="columns">
         <section className="card">
           <span className="eyebrow">들고만 있어도 받는 응원 보상</span>
