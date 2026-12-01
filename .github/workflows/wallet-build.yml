@@ -214,6 +214,8 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: sdkmanager "ndk;28.2.13676358"
       - run: npm ci
       - run: node scripts/prepare-edition.mjs light
@@ -246,6 +248,8 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: sdkmanager "ndk;28.2.13676358"
       - run: npm ci
       - run: node scripts/prepare-edition.mjs light
