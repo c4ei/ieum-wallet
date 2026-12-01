@@ -1,5 +1,6 @@
-# IEUM Wallet v1.0.3.2
+# IEUM Wallet v1.0.3.3
 
+파일 공증과 안전거래(에스크로)를 지갑 안에서 바로 쓰는 "이음 서비스" 탭은 [`docs/VERSION_1.0.3.3_SERVICES.md`](docs/VERSION_1.0.3.3_SERVICES.md),
 `.ieum` 이름으로 보내기와 이음 탐색기 바로가기는 [`docs/VERSION_1.0.3.2_IEUM_NAMES.md`](docs/VERSION_1.0.3.2_IEUM_NAMES.md),
 암호화 금고 파일 백업·SEED 재확인·비밀번호 변경과 안전 초기화는
 [`docs/VERSION_1.0.3.1_VAULT_RECOVERY_AND_PASSWORD.md`](docs/VERSION_1.0.3.1_VAULT_RECOVERY_AND_PASSWORD.md)를 참고하세요.
@@ -70,6 +71,7 @@ cargo run -- --port 7001 --rpc-port 8545
 ## 문서
 
 - [`docs/VERSION_0.0.1.1.md`](docs/VERSION_0.0.1.1.md): 이번 버전 작업·특이점·남은 일
+- [`docs/VERSION_1.0.3.3_SERVICES.md`](docs/VERSION_1.0.3.3_SERVICES.md): 이음 서비스 탭(파일 공증·안전거래)
 - [`docs/VERSION_1.0.3.1_VAULT_RECOVERY_AND_PASSWORD.md`](docs/VERSION_1.0.3.1_VAULT_RECOVERY_AND_PASSWORD.md): 금고 파일 백업·SEED 확인·비밀번호와 초기화
 - [`docs/VERSION_0.0.2.1.md`](docs/VERSION_0.0.2.1.md): 4시간 광고 보상과 서버 계약
 - [`docs/VERSION_0.0.3.1.md`](docs/VERSION_0.0.3.1.md): 친구·그룹·초대·그룹 송금
