@@ -1,5 +1,6 @@
-# IEUM Wallet v1.0.3.3
+# IEUM Wallet v1.0.3.4
 
+Normal 지갑 내장 Core를 최신 4자리 Chain 태그(v1.0.19.0)로 바로잡은 내용은 [`docs/VERSION_1.0.3.4_CORE_TAG.md`](docs/VERSION_1.0.3.4_CORE_TAG.md),
 파일 공증과 안전거래(에스크로)를 지갑 안에서 바로 쓰는 "이음 서비스" 탭은 [`docs/VERSION_1.0.3.3_SERVICES.md`](docs/VERSION_1.0.3.3_SERVICES.md),
 `.ieum` 이름으로 보내기와 이음 탐색기 바로가기는 [`docs/VERSION_1.0.3.2_IEUM_NAMES.md`](docs/VERSION_1.0.3.2_IEUM_NAMES.md),
 암호화 금고 파일 백업·SEED 재확인·비밀번호 변경과 안전 초기화는
