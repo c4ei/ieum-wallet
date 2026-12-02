@@ -62,7 +62,7 @@ npm install
 npm run tauri dev
 ```
 
-채팅과 송금을 사용하려면 호환되는 최신 정식 `ieum-chain` 노드를 P2P와 localhost JSON-RPC 포트로 실행해야 합니다. Normal 릴리스는 6시간마다 최신 Core 릴리스를 확인해 자동으로 다시 빌드됩니다.
+채팅과 송금을 사용하려면 호환되는 최신 정식 `ieum-chain` 노드를 P2P와 localhost JSON-RPC 포트로 실행해야 합니다. Normal 릴리스는 지갑 태그(`vX.Y.Z.D`)를 올릴 때 그 시점의 최신 Core 릴리스를 넣어 빌드합니다. Core만 새로 나오면 지갑 버전을 올려 다시 태그해야 합니다.
 
 ```bash
 cargo run -- --port 7001 --rpc-port 8545
