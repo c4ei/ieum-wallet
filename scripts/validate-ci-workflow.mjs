@@ -53,4 +53,14 @@ if (!upgradeGuard.includes("compare(candidate, released) <= 0")) {
   throw new Error("배포 버전보다 크지 않은 버전을 거부해야 합니다.");
 }
 
+const prWorkflow = await readFile(".github/workflows/ci.yml", "utf8");
+for (const pattern of [
+  "cargo test --locked --manifest-path src-tauri/Cargo.toml",
+  "cargo check --locked --manifest-path src-tauri/Cargo.toml --features embedded-core",
+]) {
+  if (!prWorkflow.includes(pattern)) {
+    throw new Error(`.github/workflows/ci.yml: PR CI는 데스크톱 Rust를 컴파일해야 합니다. (missing: ${pattern})`);
+  }
+}
+
 console.log("Wallet CI regression guards passed.");

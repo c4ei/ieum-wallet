@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import type { Wallet } from "ethers";
 import {
   buildMyNodeView,
   formatDuration,
   loadMyNode,
+  rewardLinkState,
   shortId,
+  signRewardLink,
   type LocalNodeStatus,
   type MyNodeView,
   type PeerInfo
@@ -12,12 +15,17 @@ import {
 
 const REFRESH_MS = 60_000;
 
-export default function MyNodeCard() {
+// Core가 재시작해 RPC를 다시 열 때까지 기다리는 시간입니다.
+const CORE_RESTART_WAIT_MS = 8_000;
+
+export default function MyNodeCard({ wallet }: { wallet: Wallet | null }) {
   const [node, setNode] = useState<LocalNodeStatus | null>(null);
   const [view, setView] = useState<MyNodeView | null>(null);
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [linkAgreed, setLinkAgreed] = useState(false);
+  const [linkBusy, setLinkBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -52,6 +60,30 @@ export default function MyNodeCard() {
     }
   }
 
+  async function changeRewardLink(link: boolean) {
+    if (!node || linkBusy) return;
+    setLinkBusy(true);
+    try {
+      if (link) {
+        if (!wallet || !node.peerId) throw new Error("지갑 잠금을 풀고 다시 시도하세요.");
+        // 이 노드 PeerId 전용 서명이라 다른 노드에서 재사용할 수 없습니다.
+        await invoke("link_node_reward", { ...signRewardLink(wallet, node.peerId) });
+      } else {
+        await invoke("unlink_node_reward");
+      }
+      setNotice("내장 Core를 다시 시작했습니다. 잠시 후 보상 주소가 바뀝니다.");
+      setLinkAgreed(false);
+      await new Promise((resolve) => window.setTimeout(resolve, CORE_RESTART_WAIT_MS));
+      await refresh();
+    } catch (reason) {
+      setNotice(`보상 주소를 바꾸지 못했습니다: ${reason instanceof Error ? reason.message : String(reason)}`);
+    } finally {
+      setLinkBusy(false);
+    }
+  }
+
+  const linkState = node ? rewardLinkState(node, wallet?.address) : "unsupported";
+
   return (
     <section className="card my-node">
       <h2>내 노드</h2>
@@ -82,7 +114,23 @@ export default function MyNodeCard() {
           <div className="bond-progress-bar" style={{ width: `${view.bondPercent}%` }} />
         </div>
         <p className="muted">담보 {view.bond} / {view.bondRequired} IEUM{view.daysToBond > 0 ? ` · 최소 ${view.daysToBond}일 남음` : ""}</p>
-        <p className="muted">잠긴 적립은 보낼 수 없고, 100 IEUM이 모이면 보상 노드 담보로 쓰입니다. 보상 주소는 이 PC 노드의 전용 지갑입니다.</p>
+        <p className="muted">잠긴 적립은 보낼 수 없고, 100 IEUM이 모이면 보상 노드 담보로 쓰입니다.</p>
+        {linkState === "node-wallet" && wallet && <div className="reward-link">
+          <h3>보상을 내 지갑으로 받기</h3>
+          <p className="muted">지금은 이 PC 노드 전용 지갑으로 적립됩니다. 내 지갑({shortId(wallet.address)})으로 바꾸면 적립·담보를 이 지갑에서 바로 확인할 수 있습니다.</p>
+          {view.locked !== "0.0" && <p className="warning">노드 지갑에 쌓인 잠긴 적립 {view.locked} IEUM은 옮겨지지 않습니다. 다시 노드 지갑으로 되돌리지 않으면 60일 뒤 소멸됩니다.</p>}
+          <label><input type="checkbox" checked={linkAgreed} onChange={(event) => setLinkAgreed(event.target.checked)} /> 이해했습니다. 내장 Core가 다시 시작되어 오늘 적립은 빠질 수 있습니다.</label>
+          <button type="button" disabled={!linkAgreed || linkBusy} onClick={() => void changeRewardLink(true)}>내 지갑으로 받기</button>
+        </div>}
+        {linkState === "this-wallet" && <div className="reward-link">
+          <p className="online">보상을 이 지갑으로 받고 있습니다.</p>
+          <button type="button" className="secondary" disabled={linkBusy} onClick={() => void changeRewardLink(false)}>노드 지갑으로 되돌리기</button>
+        </div>}
+        {linkState === "other-wallet" && <div className="reward-link">
+          <p className="warning">보상이 다른 지갑({shortId(node.rewardAddress ?? "")})으로 연결돼 있습니다.</p>
+          {wallet && <button type="button" disabled={linkBusy} onClick={() => void changeRewardLink(true)}>이 지갑으로 바꾸기</button>}
+          <button type="button" className="secondary" disabled={linkBusy} onClick={() => void changeRewardLink(false)}>노드 지갑으로 되돌리기</button>
+        </div>}
         {peers.length > 0 && <details className="peer-list">
           <summary>연결된 피어 {peers.length}개</summary>
           <ul>

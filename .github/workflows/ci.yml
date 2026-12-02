@@ -20,3 +20,23 @@ jobs:
       - run: npm run validate:ci
       - run: npm run build
       - run: npm test
+  # PR 단계에서 데스크톱 Rust 컴파일 오류를 잡습니다(1.0.3.5 태그 빌드 실패 재발 방지).
+  desktop-rust:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: "src-tauri -> target" }
+      - name: Install Ubuntu dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libsqlite3-dev
+      - run: npm ci
+      - run: npm run build
+      - name: Light (기본 기능) 테스트
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Normal (embedded-core) 컴파일 검사
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml --features embedded-core

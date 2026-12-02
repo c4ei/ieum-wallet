@@ -1,6 +1,14 @@
 # 변경 이력
 
 
+## 1.0.3.6 - 2026-12-02
+
+- Normal 지갑 **내 노드**에서 노드 보상을 내 지갑 주소로 받도록 연결할 수 있습니다(IEUM Core 1.0.20.0 이상).
+  - 지갑이 `ieum-node-reward-registration-v1:{소문자 주소}:{PeerId}`에 서명하고, Rust `link_node_reward`가 형식을 검사해 내장 Core의 `data/keys/reward_link.json`에 쓴 뒤 Core를 다시 시작합니다.
+  - 지갑이 직접 띄운 Core만 바꿉니다. 노드 지갑에 쌓인 잠긴 적립이 있으면 옮겨지지 않는다는 경고와 확인을 거칩니다. `unlink_node_reward`로 되돌릴 수 있습니다.
+- 내장 Core가 앱 데이터 폴더(`<앱 데이터>/core`)를 실제로 쓰도록 `IEUM_INSTANCE_DIR`를 넘깁니다(Core 1.0.20.0+). 이전 Core가 설치 폴더에 만든 `data/keys`(노드 지갑·PeerId)는 처음 한 번 복사합니다.
+- PR CI에 `desktop-rust` 작업을 추가했습니다(Light `cargo test`, Normal `cargo check --features embedded-core`). 1.0.3.5처럼 태그 빌드에서야 드러나는 데스크톱 컴파일 오류를 PR에서 잡습니다.
+
 ## 1.0.3.5 - 2026-12-02
 
 - Normal 지갑에 **내 노드** 카드를 추가했습니다. 내장 Core(`127.0.0.1:8989`)의 `ieum_nodeStatus`로 공개 노드 여부·피어·블록·보상 주소를, `ieum_accrualStatus`로 잠긴 적립과 100 IEUM 담보 진행률을 1분마다 보여 줍니다.
