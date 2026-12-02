@@ -192,3 +192,13 @@ code { overflow-wrap:anywhere; color:#c6d9e8; }.balance-card img { width:88px; h
 .site-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
 .site-links button { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; }
 .site-links small { color:#9fb9c4; font-weight:400; }
+
+/* Normal 지갑 "내 노드" 카드 */
+.my-node { margin: 18px 0; }
+.my-node .mono { font-family: ui-monospace, monospace; font-size: .8em; word-break: break-all; }
+.bond-progress { height: 8px; margin: 12px 0 6px; border-radius: 999px; background: #203449; overflow: hidden; }
+.bond-progress-bar { height: 100%; background: linear-gradient(90deg, #2fd3a7, #4aa3ff); transition: width .3s ease; }
+.my-node .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.peer-list ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.peer-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 4px 0; border-top: 1px solid #203449; font-size: .85em; }
+.node-promo { border-color: #2fd3a7; }

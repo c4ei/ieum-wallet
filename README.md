@@ -1,4 +1,6 @@
-# IEUM Wallet v1.0.3.4
+# IEUM Wallet v1.0.3.5
+
+Normal 지갑의 "내 노드" 카드(공개 노드 여부, 보상 주소, 잠긴 적립·담보 진행)는 [`docs/VERSION_1.0.3.5_MY_NODE.md`](docs/VERSION_1.0.3.5_MY_NODE.md),
 
 Normal 지갑 내장 Core를 최신 4자리 Chain 태그(v1.0.19.0)로 바로잡은 내용은 [`docs/VERSION_1.0.3.4_CORE_TAG.md`](docs/VERSION_1.0.3.4_CORE_TAG.md),
 파일 공증과 안전거래(에스크로)를 지갑 안에서 바로 쓰는 "이음 서비스" 탭은 [`docs/VERSION_1.0.3.3_SERVICES.md`](docs/VERSION_1.0.3.3_SERVICES.md),

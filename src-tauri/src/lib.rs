@@ -362,6 +362,9 @@ async fn rpc_call(
         "eth_call",
         "eth_estimateGas",
         "ieum_nodeStatus",
+        // Normal 지갑 "내 노드" 카드의 잠긴 적립·담보 조회
+        "ieum_accrualStatus",
+        "ieum_peerInfo",
         "ieum_syncStatus",
         "ieum_finalizedBlock",
         "ieum_networkIdentity",
@@ -562,6 +565,40 @@ fn ieum_page(page: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// 내 노드 보상 주소를 이음 탐색기 주소 페이지로 엽니다.
+#[tauri::command]
+fn open_ieum_address(app: AppHandle, address: String) -> Result<(), String> {
+    let address = valid_explorer_address(&address)?;
+    let label = format!("ieum-address-{address}");
+    open_safe_site(
+        app,
+        &label,
+        &format!("https://iem.aah.name/address/{address}"),
+        "이음 탐색기 · 주소",
+    )
+}
+
+fn valid_explorer_address(address: &str) -> Result<String, String> {
+    let hex = address
+        .strip_prefix("0x")
+        .ok_or("0x로 시작하는 주소가 아닙니다.")?;
+    if hex.len() != 40 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("잘못된 주소입니다.".into());
+    }
+    Ok(format!("0x{}", hex.to_ascii_lowercase()))
+}
+
+/// Light 지갑의 "Normal로 노드 보상 받기" 안내에서 공식 릴리스 페이지를 기본 브라우저로 엽니다.
+#[tauri::command]
+fn open_normal_download(app: AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_url(NORMAL_DOWNLOAD_URL, None::<&str>)
+        .map_err(|error| format!("기본 브라우저 열기 실패: {error}"))
+}
+
+const NORMAL_DOWNLOAD_URL: &str =
+    "https://github.com/c4ei/ieum-wallet/releases/tag/wallet-normal-latest";
+
 #[tauri::command]
 fn open_aah_club(app: AppHandle) -> Result<(), String> {
     open_safe_site(
@@ -634,6 +671,8 @@ pub fn run() {
             open_aah_site,
             open_ieum_explorer,
             open_ieum_page,
+            open_ieum_address,
+            open_normal_download,
             open_aah_club,
             check_wallet_update,
             install_wallet_update
@@ -654,6 +693,16 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explorer_address_must_be_a_hex_account() {
+        assert_eq!(
+            valid_explorer_address("0xABCDEF0000000000000000000000000000000001").unwrap(),
+            "0xabcdef0000000000000000000000000000000001"
+        );
+        assert!(valid_explorer_address("abcdef0000000000000000000000000000000001").is_err());
+        assert!(valid_explorer_address("0x1234/../admin").is_err());
+    }
 
     #[test]
     fn ieum_pages_are_allowlisted() {

@@ -21,6 +21,7 @@ import {
 import { parseHexQuantity, rpcCall } from "./rpc";
 import { primaryName, resolveRecipient } from "./names";
 import ServicesPanel, { type SentContract } from "./ServicesPanel";
+import MyNodeCard, { NodeRewardPromo } from "./MyNodeCard";
 import type { ContractTx } from "./services";
 import {
   assertNoPendingTransaction,
@@ -1576,6 +1577,7 @@ export default function App() {
           </div>}
         </section>
       </div>
+      {walletEdition === "normal" ? <MyNodeCard /> : <NodeRewardPromo />}
       <details className="utility-disclosure offline-transfer">
         <summary>
           <span className="utility-icon cold-icon" aria-hidden="true">❄</span>
