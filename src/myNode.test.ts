@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { accrualExpiry, bondPercent, buildMyNodeView, describeReachability, formatDuration, shortId } from "./myNode";
+import { Signature, SigningKey, Wallet, sha256, toUtf8Bytes } from "ethers";
+import {
+  accrualExpiry,
+  bondPercent,
+  buildMyNodeView,
+  describeReachability,
+  formatDuration,
+  rewardLinkState,
+  rewardRegistrationMessage,
+  shortId,
+  signRewardLink
+} from "./myNode";
 
 const ONE = 10n ** 18n;
 
@@ -49,5 +60,36 @@ describe("my node extras", () => {
     expect(formatDuration(3720)).toBe("1시간 2분");
     expect(formatDuration(59)).toBe("0분");
     expect(shortId("12D3KooWabcdefghijklmnop")).toBe("12D3Ko…klmnop");
+  });
+});
+
+describe("node reward link", () => {
+  // 테스트 전용 무의미 키(실사용 금지)
+  const wallet = new Wallet("0x" + "11".repeat(32));
+  const peerId = "12D3KooWAbCdEfGhJkLmNpQrStUvWxYz123456789aBcDeFgHi";
+
+  it("signs the validator registration message in Core account format", () => {
+    const link = signRewardLink(wallet, peerId);
+    expect(link.rewardAddress).toBe(wallet.address.toLowerCase());
+    expect(link.rewardSignatureHex).toMatch(/^04[0-9a-f]{256}$/);
+    const publicKey = "0x" + link.rewardSignatureHex.slice(0, 130);
+    const r = "0x" + link.rewardSignatureHex.slice(130, 194);
+    const s = "0x" + link.rewardSignatureHex.slice(194);
+    const digest = sha256(toUtf8Bytes(rewardRegistrationMessage(link.rewardAddress, peerId)));
+    const recovered = [27, 28].map((v) => SigningKey.recoverPublicKey(digest, Signature.from({ r, s, v })));
+    expect(recovered).toContain(publicKey);
+  });
+
+  it("refuses malformed peer ids", () => {
+    expect(() => signRewardLink(wallet, "../../keys")).toThrow();
+    expect(() => signRewardLink(wallet, "12D3KooW0OIl" + "a".repeat(40))).toThrow();
+  });
+
+  it("classifies link state", () => {
+    const base = { version: "1.0.20.0", height: 1, peers: 0, syncing: false, uptimeSeconds: 0, peerId };
+    expect(rewardLinkState(base, wallet.address)).toBe("unsupported");
+    expect(rewardLinkState({ ...base, rewardAddressSource: "node-wallet" }, wallet.address)).toBe("node-wallet");
+    expect(rewardLinkState({ ...base, rewardAddressSource: "linked", rewardAddress: wallet.address.toLowerCase() }, wallet.address)).toBe("this-wallet");
+    expect(rewardLinkState({ ...base, rewardAddressSource: "linked", rewardAddress: "0x" + "22".repeat(20) }, wallet.address)).toBe("other-wallet");
   });
 });

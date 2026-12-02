@@ -107,11 +107,19 @@ fn start_embedded_core(app: &AppHandle) -> Result<Option<CommandChild>, String> 
         .join("core");
     fs::create_dir_all(&core_directory)
         .map_err(|error| format!("내장 Core 데이터 폴더 생성 실패: {error}"))?;
+    if let Some(install_directory) = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+    {
+        copy_legacy_core_keys(&install_directory, &core_directory)?;
+    }
 
     let (mut events, child) = app
         .shell()
         .sidecar("ieum-chain")
         .map_err(|error| format!("내장 Core 실행 파일 확인 실패: {error}"))?
+        // Core 1.0.20.0+는 이 폴더를 인스턴스 폴더로 씁니다(이전 Core는 설치 폴더를 썼음).
+        .env("IEUM_INSTANCE_DIR", core_directory.to_string_lossy().to_string())
         .current_dir(core_directory)
         .args(["--mode", "client"])
         .spawn()
@@ -142,6 +150,154 @@ fn stop_embedded_core(app: &AppHandle) {
                 let _ = process.kill();
             }
         }
+    }
+}
+
+#[cfg_attr(not(feature = "embedded-core"), allow(dead_code))]
+/// 이전 Core가 설치 폴더에 만든 키(노드 지갑·PeerId)를 앱 데이터 폴더로 한 번만 복사합니다.
+/// 원본은 지우지 않으며, 대상에 키 폴더가 이미 있으면 아무것도 하지 않습니다.
+#[cfg_attr(not(feature = "embedded-core"), allow(dead_code))]
+fn copy_legacy_core_keys(install_directory: &Path, core_directory: &Path) -> Result<(), String> {
+    let source = install_directory.join("data/keys");
+    let target = core_directory.join("data/keys");
+    if target.exists() || !source.is_dir() || source == target {
+        return Ok(());
+    }
+    let entries = fs::read_dir(&source).map_err(|error| format!("이전 Core 키 폴더 읽기 실패: {error}"))?;
+    fs::create_dir_all(&target).map_err(|error| format!("Core 키 폴더 생성 실패: {error}"))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| error.to_string())?;
+        if entry.file_type().map_err(|error| error.to_string())?.is_file() {
+            fs::copy(entry.path(), target.join(entry.file_name()))
+                .map_err(|error| format!("이전 Core 키 복사 실패: {error}"))?;
+        }
+    }
+    Ok(())
+}
+
+// 내장 Core가 시작할 때 읽는 보상 주소 연결 파일입니다(Core의 reward_link.rs와 같은 경로·형식).
+const REWARD_LINK_RELATIVE: &str = "data/keys/reward_link.json";
+
+#[cfg_attr(not(feature = "embedded-core"), allow(dead_code))]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RewardLinkFile<'a> {
+    reward_address: &'a str,
+    peer_id: &'a str,
+    reward_signature_hex: &'a str,
+}
+
+#[cfg_attr(not(feature = "embedded-core"), allow(dead_code))]
+/// 서명 검증은 Core가 시작할 때 다시 하므로, 여기서는 파일에 이상한 값이 들어가지 않게만 막습니다.
+fn validate_reward_link(address: &str, peer_id: &str, signature_hex: &str) -> Result<(), String> {
+    let lower_hex = |value: &str| value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    if address.len() != 42 || !address.starts_with("0x") || !lower_hex(&address[2..]) {
+        return Err("보상 주소 형식이 올바르지 않습니다.".into());
+    }
+    // libp2p PeerId(base58btc)
+    let base58 = |b: u8| b.is_ascii_alphanumeric() && !matches!(b, b'0' | b'O' | b'I' | b'l');
+    if !(40..=64).contains(&peer_id.len()) || !peer_id.bytes().all(base58) {
+        return Err("노드 PeerId 형식이 올바르지 않습니다.".into());
+    }
+    if signature_hex.len() != 258 || !lower_hex(signature_hex) {
+        return Err("보상 주소 서명 형식이 올바르지 않습니다.".into());
+    }
+    Ok(())
+}
+
+#[cfg_attr(not(feature = "embedded-core"), allow(dead_code))]
+fn write_reward_link(core_directory: &Path, address: &str, peer_id: &str, signature_hex: &str) -> Result<(), String> {
+    validate_reward_link(address, peer_id, signature_hex)?;
+    let path = core_directory.join(REWARD_LINK_RELATIVE);
+    let parent = path.parent().ok_or("연결 파일 경로 오류")?;
+    fs::create_dir_all(parent).map_err(|error| format!("Core 키 폴더 생성 실패: {error}"))?;
+    let body = serde_json::to_string_pretty(&RewardLinkFile {
+        reward_address: address,
+        peer_id,
+        reward_signature_hex: signature_hex,
+    })
+    .map_err(|error| error.to_string())?;
+    // 쓰다 끊겨도 Core가 반쪽 파일을 읽지 않도록 임시 파일 후 교체합니다.
+    let temporary = path.with_extension("json.tmp");
+    fs::write(&temporary, body).map_err(|error| format!("연결 파일 저장 실패: {error}"))?;
+    fs::rename(&temporary, &path).map_err(|error| format!("연결 파일 교체 실패: {error}"))
+}
+
+#[cfg(feature = "embedded-core")]
+fn embedded_core_directory(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("core"))
+        .map_err(|error| format!("내장 Core 데이터 경로 확인 실패: {error}"))
+}
+
+/// 지갑이 직접 띄운 Core만 재시작합니다. 따로 실행 중인 Core는 이 파일을 읽지 않습니다.
+#[cfg(feature = "embedded-core")]
+fn restart_embedded_core(app: &AppHandle) -> Result<(), String> {
+    let state = app.try_state::<EmbeddedCore>().ok_or("내장 Core 상태가 없습니다.")?;
+    let mut child = state.0.lock().map_err(|_| "내장 Core 잠금 오류")?;
+    let process = child
+        .take()
+        .ok_or("따로 실행 중인 IEUM Core를 사용하고 있어 지갑에서 보상 주소를 바꿀 수 없습니다.")?;
+    let _ = process.kill();
+    for _ in 0..40 {
+        if !local_core_is_running() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    *child = start_embedded_core(app)?;
+    Ok(())
+}
+
+#[cfg(feature = "embedded-core")]
+fn ensure_owned_core(app: &AppHandle) -> Result<(), String> {
+    let state = app.try_state::<EmbeddedCore>().ok_or("내장 Core 상태가 없습니다.")?;
+    let owned = state.0.lock().map_err(|_| "내장 Core 잠금 오류")?.is_some();
+    if owned {
+        Ok(())
+    } else {
+        Err("따로 실행 중인 IEUM Core를 사용하고 있어 지갑에서 보상 주소를 바꿀 수 없습니다.".into())
+    }
+}
+
+#[tauri::command]
+async fn link_node_reward(
+    app: AppHandle,
+    reward_address: String,
+    peer_id: String,
+    reward_signature_hex: String,
+) -> Result<(), String> {
+    #[cfg(feature = "embedded-core")]
+    {
+        ensure_owned_core(&app)?;
+        write_reward_link(&embedded_core_directory(&app)?, &reward_address, &peer_id, &reward_signature_hex)?;
+        restart_embedded_core(&app)
+    }
+    #[cfg(not(feature = "embedded-core"))]
+    {
+        let _ = (app, reward_address, peer_id, reward_signature_hex);
+        Err("Normal 지갑에서만 노드 보상 주소를 연결할 수 있습니다.".into())
+    }
+}
+
+#[tauri::command]
+async fn unlink_node_reward(app: AppHandle) -> Result<(), String> {
+    #[cfg(feature = "embedded-core")]
+    {
+        ensure_owned_core(&app)?;
+        let path = embedded_core_directory(&app)?.join(REWARD_LINK_RELATIVE);
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("연결 파일 삭제 실패: {error}")),
+        }
+        restart_embedded_core(&app)
+    }
+    #[cfg(not(feature = "embedded-core"))]
+    {
+        let _ = app;
+        Err("Normal 지갑에서만 노드 보상 주소를 바꿀 수 있습니다.".into())
     }
 }
 
@@ -672,6 +828,8 @@ pub fn run() {
             open_ieum_page,
             open_ieum_address,
             open_normal_download,
+            link_node_reward,
+            unlink_node_reward,
             open_aah_club,
             check_wallet_update,
             install_wallet_update
@@ -692,6 +850,35 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_core_keys_are_copied_once() {
+        let install = tempfile::tempdir().unwrap();
+        let core = tempfile::tempdir().unwrap();
+        fs::create_dir_all(install.path().join("data/keys")).unwrap();
+        fs::write(install.path().join("data/keys/node_wallet.keystore"), "old").unwrap();
+        copy_legacy_core_keys(install.path(), core.path()).unwrap();
+        assert_eq!(fs::read_to_string(core.path().join("data/keys/node_wallet.keystore")).unwrap(), "old");
+        assert!(install.path().join("data/keys/node_wallet.keystore").exists());
+        fs::write(install.path().join("data/keys/node_wallet.keystore"), "new").unwrap();
+        copy_legacy_core_keys(install.path(), core.path()).unwrap();
+        assert_eq!(fs::read_to_string(core.path().join("data/keys/node_wallet.keystore")).unwrap(), "old");
+    }
+
+    #[test]
+    fn reward_link_file_rejects_bad_values_and_writes_core_format() {
+        let address = "0x00000000000000000000000000000000000000ab";
+        let peer = "12D3KooWAbCdEfGhJkLmNpQrStUvWxYz123456789aBcDeFgHi";
+        let signature = "a".repeat(258);
+        let dir = tempfile::tempdir().unwrap();
+        assert!(write_reward_link(dir.path(), "0x00000000000000000000000000000000000000AB", peer, &signature).is_err());
+        assert!(write_reward_link(dir.path(), address, "../../etc", &signature).is_err());
+        assert!(write_reward_link(dir.path(), address, peer, &"a".repeat(257)).is_err());
+        write_reward_link(dir.path(), address, peer, &signature).unwrap();
+        let saved: Value =
+            serde_json::from_str(&fs::read_to_string(dir.path().join(REWARD_LINK_RELATIVE)).unwrap()).unwrap();
+        assert_eq!(saved, json!({ "rewardAddress": address, "peerId": peer, "rewardSignatureHex": signature }));
+    }
 
     #[test]
     fn explorer_address_must_be_a_hex_account() {

@@ -1577,7 +1577,7 @@ export default function App() {
           </div>}
         </section>
       </div>
-      {walletEdition === "normal" ? <MyNodeCard /> : <NodeRewardPromo />}
+      {walletEdition === "normal" ? <MyNodeCard wallet={wallet} /> : <NodeRewardPromo />}
       <details className="utility-disclosure offline-transfer">
         <summary>
           <span className="utility-icon cold-icon" aria-hidden="true">❄</span>

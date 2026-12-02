@@ -1,4 +1,4 @@
-import { formatEther } from "ethers";
+import { formatEther, sha256, toUtf8Bytes, type Wallet } from "ethers";
 import { rpcCall } from "./rpc";
 
 // Normal 지갑의 내장 Core는 항상 이 주소에서 RPC를 엽니다.
@@ -13,6 +13,10 @@ export interface LocalNodeStatus {
   reachability?: "public" | "private" | "unknown";
   publicAddress?: string | null;
   rewardAddress?: string | null;
+  // 1.0.20.0+ Core
+  rewardAddressSource?: "node-wallet" | "linked";
+  nodeWalletAddress?: string | null;
+  peerId?: string | null;
 }
 
 export interface AccrualStatus {
@@ -122,4 +126,38 @@ export async function loadMyNode(): Promise<{ node: LocalNodeStatus; accrual: Ac
     ? await rpcCall<AccrualStatus>(LOCAL_CORE_RPC, "ieum_accrualStatus", [node.rewardAddress])
     : null;
   return { node, accrual, peers: Array.isArray(peerInfo.peers) ? peerInfo.peers : [] };
+}
+
+export interface RewardLink {
+  rewardAddress: string;
+  peerId: string;
+  rewardSignatureHex: string;
+}
+
+const PEER_ID_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{40,64}$/;
+
+export function isValidPeerId(peerId: string | null | undefined): peerId is string {
+  return typeof peerId === "string" && PEER_ID_PATTERN.test(peerId);
+}
+
+// 검증자가 확인하는 노드 보상 등록 메시지(Core network.rs와 같아야 함). 고정 접두어로 거래 서명과 섞이지 않습니다.
+export function rewardRegistrationMessage(rewardAddress: string, peerId: string): string {
+  return `ieum-node-reward-registration-v1:${rewardAddress}:${peerId}`;
+}
+
+// Core의 verify_account_signature 형식: 비압축 공개키 65바이트 + SHA-256 ECDSA 서명(r||s) 64바이트, 0x 없는 hex.
+export function signRewardLink(wallet: Pick<Wallet, "address" | "signingKey">, peerId: string): RewardLink {
+  if (!isValidPeerId(peerId)) throw new Error("노드 PeerId 형식이 올바르지 않습니다.");
+  const rewardAddress = wallet.address.toLowerCase();
+  const signature = wallet.signingKey.sign(sha256(toUtf8Bytes(rewardRegistrationMessage(rewardAddress, peerId))));
+  const rewardSignatureHex = (wallet.signingKey.publicKey + signature.r.slice(2) + signature.s.slice(2)).slice(2).toLowerCase();
+  return { rewardAddress, peerId, rewardSignatureHex };
+}
+
+export type RewardLinkState = "unsupported" | "node-wallet" | "this-wallet" | "other-wallet";
+
+export function rewardLinkState(node: LocalNodeStatus, walletAddress: string | null | undefined): RewardLinkState {
+  if (!node.rewardAddressSource || !isValidPeerId(node.peerId)) return "unsupported";
+  if (node.rewardAddressSource === "node-wallet") return "node-wallet";
+  return walletAddress && node.rewardAddress?.toLowerCase() === walletAddress.toLowerCase() ? "this-wallet" : "other-wallet";
 }
