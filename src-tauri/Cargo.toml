@@ -1,6 +1,6 @@
 [package]
 name = "ieum-wallet"
-version = "1.0.3-6"
+version = "1.0.3-7"
 description = "IEUM Chain desktop and mobile wallet"
 authors = ["IEUM Project"]
 edition = "2021"
@@ -18,7 +18,7 @@ tauri-build = { version = "2", features = [] }
 
 [features]
 default = []
-embedded-core = ["dep:tauri-plugin-shell"]
+embedded-core = ["dep:tauri-plugin-shell", "dep:tauri-plugin-dialog"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -28,6 +28,7 @@ tauri-plugin-opener = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 url = "2"
 tauri-plugin-shell = { version = "2", optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-updater = "2"

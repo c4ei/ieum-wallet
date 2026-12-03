@@ -1,4 +1,4 @@
-# IEUM Wallet v1.0.3.6
+# IEUM Wallet v1.0.3.7
 
 노드 보상을 내 지갑 주소로 받는 연결(Core 1.0.20.0+)은 Normal 지갑 내 노드 카드에서 할 수 있습니다. 보안 검토는 Chain 저장소 `docs/VERSION_1.0.20.0_REWARD_LINK.md` 참고.
 
