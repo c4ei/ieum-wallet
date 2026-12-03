@@ -206,3 +206,6 @@ code { overflow-wrap:anywhere; color:#c6d9e8; }.balance-card img { width:88px; h
 .my-node .reward-link { border-top: 1px solid rgba(127, 127, 127, 0.25); margin-top: 12px; padding-top: 8px; display: grid; gap: 8px; }
 .my-node .reward-link h3 { margin: 0; font-size: 1rem; }
 .my-node .reward-link label { display: flex; gap: 6px; align-items: center; }
+.backup-panel .transfer-list li { display:flex; flex-direction:column; gap:4px; align-items:flex-start; }
+.backup-panel label { display:flex; gap:8px; align-items:center; margin:10px 0; }
+.backup-panel input[type=number] { width:110px; }

@@ -4,9 +4,9 @@
 
 ## 현재 기준
 
-- 소스 버전: `package.json`/Tauri의 `1.0.3-6`
-- 표시 버전: `version.json`의 `1.0.3.6`
-- 예정 태그: `v1.0.3.6`
+- 소스 버전: `package.json`/Tauri의 `1.0.3-7`
+- 표시 버전: `version.json`의 `1.0.3.7`
+- 예정 태그: `v1.0.3.7`
 - 안정 Release: `wallet-light-latest`, `wallet-normal-latest`
 - IEUM Mainnet Chain ID `21004`, 공식 genesis hash 확인 필수
 

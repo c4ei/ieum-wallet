@@ -281,6 +281,44 @@ async fn link_node_reward(
     }
 }
 
+/// 백업할 파일 하나를 고릅니다. 내장 Core가 이 절대 경로를 읽어 암호화합니다.
+#[tauri::command]
+async fn pick_backup_file(app: AppHandle) -> Result<Option<String>, String> {
+    #[cfg(feature = "embedded-core")]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let picked = app.dialog().file().set_title("백업할 파일 선택").blocking_pick_file();
+        picked
+            .map(|path| path.into_path().map(|p| p.to_string_lossy().to_string()))
+            .transpose()
+            .map_err(|error| format!("파일 경로 확인 실패: {error}"))
+    }
+    #[cfg(not(feature = "embedded-core"))]
+    {
+        let _ = app;
+        Err("Normal 지갑에서만 파일 백업을 쓸 수 있습니다.".into())
+    }
+}
+
+/// 복원 파일을 저장할 폴더를 고릅니다.
+#[tauri::command]
+async fn pick_restore_folder(app: AppHandle) -> Result<Option<String>, String> {
+    #[cfg(feature = "embedded-core")]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let picked = app.dialog().file().set_title("복원할 폴더 선택").blocking_pick_folder();
+        picked
+            .map(|path| path.into_path().map(|p| p.to_string_lossy().to_string()))
+            .transpose()
+            .map_err(|error| format!("폴더 경로 확인 실패: {error}"))
+    }
+    #[cfg(not(feature = "embedded-core"))]
+    {
+        let _ = app;
+        Err("Normal 지갑에서만 파일 복원을 쓸 수 있습니다.".into())
+    }
+}
+
 #[tauri::command]
 async fn unlink_node_reward(app: AppHandle) -> Result<(), String> {
     #[cfg(feature = "embedded-core")]
@@ -796,7 +834,9 @@ fn open_safe_site(app: AppHandle, label: &str, address: &str, title: &str) -> Re
 pub fn run() {
     let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
     #[cfg(feature = "embedded-core")]
-    let builder = builder.plugin(tauri_plugin_shell::init());
+    let builder = builder
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init());
 
     let builder = builder
         .setup(|app| {
@@ -830,6 +870,8 @@ pub fn run() {
             open_normal_download,
             link_node_reward,
             unlink_node_reward,
+            pick_backup_file,
+            pick_restore_folder,
             open_aah_club,
             check_wallet_update,
             install_wallet_update

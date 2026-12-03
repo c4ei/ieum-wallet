@@ -22,6 +22,7 @@ import { parseHexQuantity, rpcCall } from "./rpc";
 import { primaryName, resolveRecipient } from "./names";
 import ServicesPanel, { type SentContract } from "./ServicesPanel";
 import MyNodeCard, { NodeRewardPromo } from "./MyNodeCard";
+import BackupPanel from "./BackupPanel";
 import type { ContractTx } from "./services";
 import {
   assertNoPendingTransaction,
@@ -1689,6 +1690,14 @@ export default function App() {
           resolveParty={(input) => resolveRecipient(input, namesCall)}
           sendContract={sendContract}
           copy={(text, label) => void navigator.clipboard.writeText(text).then(() => setMessage(`${label}를 복사했습니다.`), () => setMessage(text))}
+        />
+      )}
+      {tab === "services" && vault && walletEdition === "normal" && (
+        <BackupPanel
+          wallet={wallet}
+          address={vault.address}
+          ready={!!wallet && networkOk && !!networkStatus?.readyForTransactions && !networkStatus.recoveryActive}
+          sendContract={sendContract}
         />
       )}
       {tab === "grow" && <div className="columns">
