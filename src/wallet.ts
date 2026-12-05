@@ -3,7 +3,7 @@ import version from "../version.json";
 
 export const CHAIN_ID = 21004;
 export const APP_VERSION = version.displayVersion;
-export const EXPECTED_GENESIS_HASH = "0x82cfc3615112766f3eb151a8677890c1b74ce6bce8463a1a3590991c383650f6";
+export const EXPECTED_GENESIS_HASH = "0x4c7eded0f04919fd9b7906f8570fb58f655bd442e95ade730e0a655990fff4ee";
 export const REQUIRED_PROTOCOL_VERSION = 2;
 export const HD_PATH = "m/44'/60'/0'/0/0";
 
