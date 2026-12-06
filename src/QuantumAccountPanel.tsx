@@ -2,7 +2,8 @@ import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { formatAah, validateTransfer } from "./wallet";
 import { parseHexQuantity, rpcCall } from "./rpc";
 import { assertNoPendingTransaction, assertSufficientBalance, submissionErrorMessage } from "./transactionSubmission";
-import { NATIVE_TRANSFER_FEE, isPqAddress, pqAccountFromMnemonic, signLegacyTransfer, signPqTransfer, type NativeTransfer } from "./pq";
+import { NATIVE_TRANSFER_FEE, isPqAddress, pqAccountFromMnemonic, pqEvmAddress, signLegacyTransfer, signPqTransfer, type NativeTransfer } from "./pq";
+import { signPqRewardLink } from "./myNode";
 
 interface Props {
   vault: { address: string; privateKey: string; mnemonic?: string };
@@ -23,6 +24,9 @@ export default function QuantumAccountPanel({ vault, rpcUrl, legacyBalance, netw
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const [serverPeerId, setServerPeerId] = useState("");
+  const [serverLink, setServerLink] = useState("");
+  const evmAddress = useMemo(() => account ? pqEvmAddress(account.address) : "", [account?.address]);
 
   async function refreshBalance() {
     if (!account) return;
@@ -63,6 +67,18 @@ export default function QuantumAccountPanel({ vault, rpcUrl, legacyBalance, netw
       }
     }
     setStatus("아직 확정되지 않았습니다. 잠시 뒤 잔액을 새로고침해 확인해 주세요.");
+  }
+
+  // 서버에서 따로 돌리는 노드의 보상을 이 ieum1 계정으로 받도록 reward_link.json 내용을 만듭니다.
+  // 서명은 이 기기에서만 하고, 서버에는 서명된 연결 파일만 올라갑니다(개인키는 나가지 않음).
+  function makeServerLink(event: FormEvent) {
+    event.preventDefault();
+    try {
+      setServerLink(JSON.stringify(signPqRewardLink(account!, serverPeerId.trim()), null, 2));
+    } catch (error) {
+      setServerLink("");
+      setStatus(String(error instanceof Error ? error.message : error));
+    }
   }
 
   function requestMigrate() {
@@ -127,6 +143,20 @@ export default function QuantumAccountPanel({ vault, rpcUrl, legacyBalance, netw
         <p className="muted">받는 주소 <code>{pending.to}</code> · 수수료 0.000000000000021 IEUM · 전송 후 취소할 수 없습니다.</p>
         <div className="actions"><button type="button" onClick={() => void confirm()} disabled={busy}>{busy ? "제출 중…" : "확인하고 보내기"}</button><button type="button" className="secondary" onClick={() => setPending(null)} disabled={busy}>취소</button></div>
       </div>}
+      <details className="pq-advanced">
+        <summary>계약용 주소 · 서버 노드 보상</summary>
+        <p className="muted">계약(이름·상품권 등) 안에서 이 계정은 아래 0x 주소로 보입니다. 이 주소로 들어온 코인은 다음 계약 거래 때 ieum1 잔액으로 합쳐집니다. (Core 프로토콜 v11부터)</p>
+        <code className="pq-address">{evmAddress}</code>
+        <form onSubmit={makeServerLink} className="stack">
+          <label>서버 노드 PeerId<input value={serverPeerId} onChange={event => { setServerPeerId(event.target.value); setServerLink(""); }} placeholder="12D3KooW..." /></label>
+          <button className="secondary small" disabled={!serverPeerId.trim()}>보상 연결 파일 만들기</button>
+        </form>
+        {serverLink && <>
+          <p className="muted">노드 폴더의 data/keys/reward_link.json에 이 내용을 넣고 노드를 다시 시작하면 보상이 ieum1 계정으로 적립됩니다. 이 PeerId 전용 서명이라 다른 노드에는 쓸 수 없습니다.</p>
+          <textarea readOnly rows={6} value={serverLink} />
+          <button type="button" className="secondary small" onClick={() => void navigator.clipboard.writeText(serverLink)}>연결 파일 내용 복사</button>
+        </>}
+      </details>
       {status && <p className="muted" role="status">{status}</p>}
     </div>
   </details>;

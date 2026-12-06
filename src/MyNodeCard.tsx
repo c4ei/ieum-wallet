@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Wallet } from "ethers";
+import type { PqAccount } from "./pq";
 import {
   buildMyNodeView,
   formatDuration,
   loadMyNode,
   rewardLinkState,
   shortId,
+  signPqRewardLink,
   signRewardLink,
   type LocalNodeStatus,
   type MyNodeView,
@@ -18,7 +20,7 @@ const REFRESH_MS = 60_000;
 // Core가 재시작해 RPC를 다시 열 때까지 기다리는 시간입니다.
 const CORE_RESTART_WAIT_MS = 8_000;
 
-export default function MyNodeCard({ wallet }: { wallet: Wallet | null }) {
+export default function MyNodeCard({ wallet, pqAccount }: { wallet: Wallet | null; pqAccount?: PqAccount | null }) {
   const [node, setNode] = useState<LocalNodeStatus | null>(null);
   const [view, setView] = useState<MyNodeView | null>(null);
   const [peers, setPeers] = useState<PeerInfo[]>([]);
@@ -60,14 +62,19 @@ export default function MyNodeCard({ wallet }: { wallet: Wallet | null }) {
     }
   }
 
-  async function changeRewardLink(link: boolean) {
+  async function changeRewardLink(link: boolean, target: "legacy" | "pq" = "pq") {
     if (!node || linkBusy) return;
     setLinkBusy(true);
     try {
       if (link) {
-        if (!wallet || !node.peerId) throw new Error("지갑 잠금을 풀고 다시 시도하세요.");
+        if (!node.peerId) throw new Error("지갑 잠금을 풀고 다시 시도하세요.");
         // 이 노드 PeerId 전용 서명이라 다른 노드에서 재사용할 수 없습니다.
-        await invoke("link_node_reward", { ...signRewardLink(wallet, node.peerId) });
+        // 선셋 뒤에도 보상을 바로 쓸 수 있도록 ieum1 계정이 있으면 그쪽을 기본으로 씁니다.
+        const signed = target === "pq" && pqAccount
+          ? signPqRewardLink(pqAccount, node.peerId)
+          : wallet ? signRewardLink(wallet, node.peerId) : null;
+        if (!signed) throw new Error("지갑 잠금을 풀고 다시 시도하세요.");
+        await invoke("link_node_reward", { ...signed });
       } else {
         await invoke("unlink_node_reward");
       }
@@ -82,7 +89,8 @@ export default function MyNodeCard({ wallet }: { wallet: Wallet | null }) {
     }
   }
 
-  const linkState = node ? rewardLinkState(node, wallet?.address) : "unsupported";
+  const linkState = node ? rewardLinkState(node, wallet?.address, pqAccount?.address) : "unsupported";
+  const linkedToLegacy = linkState === "this-wallet" && node?.rewardAddress?.startsWith("0x");
 
   return (
     <section className="card my-node">
@@ -117,13 +125,14 @@ export default function MyNodeCard({ wallet }: { wallet: Wallet | null }) {
         <p className="muted">잠긴 적립은 보낼 수 없고, 100 IEUM이 모이면 보상 노드 담보로 쓰입니다.</p>
         {linkState === "node-wallet" && wallet && <div className="reward-link">
           <h3>보상을 내 지갑으로 받기</h3>
-          <p className="muted">지금은 이 PC 노드 전용 지갑으로 적립됩니다. 내 지갑({shortId(wallet.address)})으로 바꾸면 적립·담보를 이 지갑에서 바로 확인할 수 있습니다.</p>
+          <p className="muted">지금은 이 PC 노드 전용 지갑으로 적립됩니다. 내 지갑({shortId(pqAccount?.address ?? wallet.address)})으로 바꾸면 적립·담보를 이 지갑에서 바로 확인할 수 있습니다.</p>
           {view.locked !== "0.0" && <p className="warning">노드 지갑에 쌓인 잠긴 적립 {view.locked} IEUM은 옮겨지지 않습니다. 다시 노드 지갑으로 되돌리지 않으면 60일 뒤 소멸됩니다.</p>}
           <label><input type="checkbox" checked={linkAgreed} onChange={(event) => setLinkAgreed(event.target.checked)} /> 이해했습니다. 내장 Core가 다시 시작되어 오늘 적립은 빠질 수 있습니다.</label>
-          <button type="button" disabled={!linkAgreed || linkBusy} onClick={() => void changeRewardLink(true)}>내 지갑으로 받기</button>
+          <button type="button" disabled={!linkAgreed || linkBusy} onClick={() => void changeRewardLink(true)}>{pqAccount ? "내 ieum1 계정으로 받기" : "내 지갑으로 받기"}</button>
         </div>}
         {linkState === "this-wallet" && <div className="reward-link">
-          <p className="online">보상을 이 지갑으로 받고 있습니다.</p>
+          <p className="online">보상을 이 지갑({node.rewardAddress?.startsWith("ieum1") ? "ieum1 계정" : "0x 계정"})으로 받고 있습니다.</p>
+          {linkedToLegacy && pqAccount && <button type="button" disabled={linkBusy} onClick={() => void changeRewardLink(true, "pq")}>ieum1 계정으로 바꾸기</button>}
           <button type="button" className="secondary" disabled={linkBusy} onClick={() => void changeRewardLink(false)}>노드 지갑으로 되돌리기</button>
         </div>}
         {linkState === "other-wallet" && <div className="reward-link">

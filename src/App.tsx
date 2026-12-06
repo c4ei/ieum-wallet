@@ -24,7 +24,7 @@ import ServicesPanel, { type SentContract } from "./ServicesPanel";
 import MyNodeCard, { NodeRewardPromo } from "./MyNodeCard";
 import BackupPanel from "./BackupPanel";
 import QuantumAccountPanel from "./QuantumAccountPanel";
-import { isPqAddress, signLegacyTransfer } from "./pq";
+import { isPqAddress, pqAccountFromMnemonic, signLegacyTransfer } from "./pq";
 import type { ContractTx } from "./services";
 import {
   assertNoPendingTransaction,
@@ -251,6 +251,7 @@ export default function App() {
   const autoRefreshAddressRef = useRef("");
 
   const wallet = useMemo(() => (vault ? new Wallet(vault.privateKey) : null), [vault]);
+  const pqAccount = useMemo(() => (vault?.mnemonic ? pqAccountFromMnemonic(vault.mnemonic) : null), [vault?.mnemonic]);
 
   // 이름 계약 조회는 지갑이 검증한 같은 RPC 의 eth_call 만 씁니다(거래·서명 없음).
   const namesCall = (to: string, data: string) => rpcCall<string>(rpcUrl, "eth_call", [{ to, data }, "latest"]);
@@ -1600,7 +1601,7 @@ export default function App() {
           </div>}
         </section>
       </div>
-      {walletEdition === "normal" ? <MyNodeCard wallet={wallet} /> : <NodeRewardPromo />}
+      {walletEdition === "normal" ? <MyNodeCard wallet={wallet} pqAccount={pqAccount} /> : <NodeRewardPromo />}
       <details className="utility-disclosure offline-transfer">
         <summary>
           <span className="utility-icon cold-icon" aria-hidden="true">❄</span>
