@@ -1,5 +1,6 @@
 import { HDNodeWallet, Mnemonic, Wallet, isAddress, parseEther } from "ethers";
 import version from "../version.json";
+import { isPqAddress } from "./pq";
 
 export const CHAIN_ID = 21004;
 export const APP_VERSION = version.displayVersion;
@@ -54,7 +55,7 @@ export function restoreFromPrivateKey(key: string): Wallet {
 }
 
 export function validateTransfer(to: string, amount: string) {
-  if (!isAddress(to)) throw new Error("받는 주소가 올바르지 않습니다.");
+  if (!isAddress(to) && !isPqAddress(to)) throw new Error("받는 주소가 올바르지 않습니다.");
   if (/^0x0{40}$/i.test(to)) throw new Error("0번 주소로는 보낼 수 없습니다.");
   const normalizedAmount = amount.trim();
   if (!normalizedAmount) throw new Error("보낼 IEUM 수량을 입력해 주세요.");

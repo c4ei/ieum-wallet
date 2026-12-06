@@ -1,7 +1,7 @@
 {
   "name": "ieum-wallet",
   "private": true,
-  "version": "1.0.3-8",
+  "version": "1.0.4-0",
   "type": "module",
   "scripts": {
     "version:sync": "node scripts/sync-version.mjs",
@@ -20,6 +20,8 @@
     "build:android": "npm run tauri -- android build --ci --debug --apk --target aarch64 --config src-tauri/tauri.light.conf.json"
   },
   "dependencies": {
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1",
     "@tauri-apps/api": "^2.0.0",
     "ethers": "^6.13.0",
     "qrcode": "^1.5.4"

@@ -16,7 +16,7 @@ import {
 describe("IEUM 지갑", () => {
   it("현재 IEUM 운영망 식별자를 고정한다", () => {
     expect(CHAIN_ID).toBe(21004);
-    expect(APP_VERSION).toBe("1.0.3.8");
+    expect(APP_VERSION).toBe("1.0.4.0");
     expect(EXPECTED_GENESIS_HASH).toBe(
       "0x4c7eded0f04919fd9b7906f8570fb58f655bd442e95ade730e0a655990fff4ee"
     );

@@ -23,6 +23,8 @@ import { primaryName, resolveRecipient } from "./names";
 import ServicesPanel, { type SentContract } from "./ServicesPanel";
 import MyNodeCard, { NodeRewardPromo } from "./MyNodeCard";
 import BackupPanel from "./BackupPanel";
+import QuantumAccountPanel from "./QuantumAccountPanel";
+import { isPqAddress, signLegacyTransfer } from "./pq";
 import type { ContractTx } from "./services";
 import {
   assertNoPendingTransaction,
@@ -830,6 +832,23 @@ export default function App() {
       const latestNonce = parseHexQuantity(latestNonceHex);
       const pendingNonce = parseHexQuantity(pendingNonceHex);
       assertNoPendingTransaction(latestNonce, pendingNonce);
+      if (isPqAddress(recipient)) {
+        // Ethereum 거래는 20바이트 주소만 담을 수 있어 ieum1 수신은 IEUM 네이티브 서명 거래로 보냅니다.
+        const native = signLegacyTransfer(vault.privateKey, vault.address, recipient, value, pendingNonce);
+        const nativeHash = await rpcCall<string>(rpcUrl, "ieum_sendSignedTransaction", [native]);
+        setTxHash(nativeHash);
+        setTransferHistory(saveTransfer(vault.address, {
+          hash: nativeHash, to: recipient, amount: transferAmount, sentAt: new Date().toISOString(), status: "pending", nonce: pendingNonce.toString()
+        }));
+        setAmount("");
+        setTo("");
+        setMessage("거래를 노드에 제출했습니다. 블록 확정을 확인하고 있습니다.");
+        await refresh();
+        const nativeStatus = await confirmTransaction(nativeHash);
+        setTransferHistory(updateTransferStatus(vault.address, nativeHash, nativeStatus));
+        setMessage(confirmationMessage(nativeStatus));
+        return;
+      }
       // ieum-chain v0.6.3이 지원하는 EIP-155 legacy(type-0) 거래를 로컬 서명합니다.
       const raw = await wallet.signTransaction({
         type: 0,
@@ -1512,6 +1531,8 @@ export default function App() {
         <code>{vault.address}</code>
         <div className="balance-actions"><button onClick={refresh} disabled={busy}>잔액 새로고침</button><button className="secondary" onClick={copyAddress}>주소 복사</button>{qr && <img src={qr} alt="내 지갑 주소 QR" />}</div>
       </section>
+      <QuantumAccountPanel vault={vault} rpcUrl={rpcUrl} legacyBalance={balance}
+        networkReady={Boolean(networkOk && networkStatus?.readyForTransactions && !networkStatus.recoveryActive)} onSubmitted={refresh} />
       <details className="utility-disclosure wallet-backup" onToggle={event => {
         if (!event.currentTarget.open) {
           setShowBackupSecret(false);
@@ -1551,7 +1572,7 @@ export default function App() {
         <section className="card">
           <h2>IEUM 보내기</h2>
           <form onSubmit={requestSend} className="stack">
-            <label>받는 주소<input value={to} onChange={(e) => { setTo(e.target.value); setPendingTransfer(null); }} placeholder="0x... 또는 이름.ieum" required /></label>
+            <label>받는 주소<input value={to} onChange={(e) => { setTo(e.target.value); setPendingTransfer(null); }} placeholder="0x..., ieum1... 또는 이름.ieum" required /></label>
             <label>수량<input value={amount} onChange={(e) => { setAmount(e.target.value); setPendingTransfer(null); }} inputMode="decimal" placeholder="0.0" required /></label>
             <p className="muted">기본 수수료: gas 21,000 × gasPrice 1 · IEUM Chain ID 21004</p>
             <button disabled={busy}>확인 후 전송</button>
