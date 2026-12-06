@@ -45,6 +45,9 @@ export function assertSufficientBalance(
 
 export function submissionErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
+  if (message.includes("ieum1 주소로 옮기는 송금과 EVM 계약 호출만") || message.includes("secp256k1·Ed25519 서명 거래는")) {
+    return "선셋(메인넷 높이 10) 이후 0x 계정은 ieum1 주소로만 보낼 수 있습니다. 위의 '양자내성 계정 (ieum1)'에서 0x 잔액을 ieum1로 옮긴 뒤 ieum1 계정에서 보내 주세요.";
+  }
   if (message.includes("이미 mempool에 있는 거래")) {
     return "동일한 거래가 이미 처리 중입니다. 다시 보내지 말고 기존 거래의 확정을 기다려 주세요.";
   }

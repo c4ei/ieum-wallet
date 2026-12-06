@@ -1,4 +1,4 @@
-# IEUM Wallet v1.0.4.0
+# IEUM Wallet v1.0.4.1
 
 > **양자내성 계정(ieum1) 지원** — 같은 12단어 SEED에서 FIPS 204 ML-DSA-44 계정을 만들어, 양자 컴퓨터로도 서명을 위조할 수 없는 `ieum1…` 주소로 보관·송금합니다. 자세한 내용은 [`docs/VERSION_1.0.4.0_PQ_ACCOUNT.md`](docs/VERSION_1.0.4.0_PQ_ACCOUNT.md).
 

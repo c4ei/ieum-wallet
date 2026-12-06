@@ -16,6 +16,7 @@ describe("거래 중복 제출 방지", () => {
 
   it("mempool 중복과 nonce 교체 오류를 사용자가 이해할 문장으로 바꾼다", () => {
     expect(submissionErrorMessage(new Error("이미 mempool에 있는 거래입니다."))).toMatch(/동일한 거래/);
+    expect(submissionErrorMessage(new Error("프로토콜 v10부터 secp256k1·Ed25519 서명 거래는 ieum1 주소로 옮기는 송금과 EVM 계약 호출만 받습니다. ieum1 계정으로 옮기세요."))).toMatch(/ieum1 주소로만/);
     expect(submissionErrorMessage(new Error("같은 nonce 거래 교체에는 기존보다 최소 10% 높은 수수료가 필요합니다."))).toMatch(/이전 거래/);
   });
 

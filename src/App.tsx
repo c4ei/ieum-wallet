@@ -1575,6 +1575,7 @@ export default function App() {
             <label>받는 주소<input value={to} onChange={(e) => { setTo(e.target.value); setPendingTransfer(null); }} placeholder="0x..., ieum1... 또는 이름.ieum" required /></label>
             <label>수량<input value={amount} onChange={(e) => { setAmount(e.target.value); setPendingTransfer(null); }} inputMode="decimal" placeholder="0.0" required /></label>
             <p className="muted">기본 수수료: gas 21,000 × gasPrice 1 · IEUM Chain ID 21004</p>
+            <p className="muted">선셋(메인넷 높이 10) 이후 0x 계정에서는 ieum1 주소로만 보낼 수 있어요. 0x 주소로 보내려면 ieum1 계정에서 보내세요.</p>
             <button disabled={busy}>확인 후 전송</button>
           </form>
         </section>
