@@ -1,6 +1,16 @@
 # 변경 이력
 
 
+## 1.0.4.0 - 2026-12-06
+
+- **양자내성 계정(ieum1)**을 추가했습니다. 지갑 화면의 "양자내성 계정 (ieum1)"에서 바로 씁니다.
+  - FIPS 204 ML-DSA-44 키를 같은 12단어 SEED에서 만듭니다: `HMAC-SHA512("IEUM-PQ-WALLET-SEED-V1", BIP-39 seed)[0..32]` → ML-DSA-44 KeyGen. secp256k1 개인키가 아니라 BIP-39 seed에서 바로 만들기 때문에, 양자 컴퓨터로 0x 개인키가 드러나도 ieum1 키는 알 수 없습니다. 따로 백업할 필요가 없습니다.
+  - 주소: `bech32m("ieum", 0x01 ‖ SHA3-256("IEUM-PQ-ADDR-V1" ‖ 0x01 ‖ 공개키))`. 서명: hex(공개키 1312B ‖ 서명 2420B), context `ieum-v1`. IEUM Core 1.0.24.0과 같은 형식이며 Core 테스트 벡터(`tests/wallet_signing_vectors.rs`)로 교차 검증했습니다.
+  - "0x 잔액 전부 ieum1로 옮기기": 0x 계정이 IEUM 네이티브 secp256k1 서명 거래(`ieum_sendSignedTransaction`)로 내 ieum1 주소에 보냅니다.
+  - ieum1 계정에서 0x·ieum1 주소로 보낼 수 있습니다. 기본 "IEUM 보내기"도 ieum1 받는 주소를 받습니다.
+  - 개인키만 가져온(SEED 없는) 금고는 ieum1 계정을 만들 수 없다고 안내합니다.
+- 의존성: `@noble/post-quantum` 0.7.1, `@noble/hashes` 2.4.0(감사받은 순수 TypeScript 구현).
+
 ## 1.0.3.8 - 2026-12-06
 
 - IEUM Core 1.0.24.0 양자내성(PQ) 제네시스 전환에 맞춰 운영망 Genesis hash를 `0x4c7eded0…fff4ee`로 바꿨습니다. 이전 지갑은 새 체인을 "운영망 신원 불일치"로 거부합니다. 잔액·nonce는 그대로 이어집니다.
