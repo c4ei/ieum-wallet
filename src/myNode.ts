@@ -1,5 +1,6 @@
 import { formatEther, sha256, toUtf8Bytes, type Wallet } from "ethers";
 import { rpcCall } from "./rpc";
+import { signPqMessage, type PqAccount } from "./pq";
 
 // Normal 지갑의 내장 Core는 항상 이 주소에서 RPC를 엽니다.
 export const LOCAL_CORE_RPC = "http://127.0.0.1:8989";
@@ -154,10 +155,19 @@ export function signRewardLink(wallet: Pick<Wallet, "address" | "signingKey">, p
   return { rewardAddress, peerId, rewardSignatureHex };
 }
 
+/** ieum1 계정으로 노드 보상을 받는 연결입니다. 서버 노드용 reward_link.json 내용으로도 씁니다. */
+export function signPqRewardLink(account: PqAccount, peerId: string): RewardLink {
+  if (!isValidPeerId(peerId)) throw new Error("노드 PeerId 형식이 올바르지 않습니다.");
+  const message = toUtf8Bytes(rewardRegistrationMessage(account.address, peerId));
+  return { rewardAddress: account.address, peerId, rewardSignatureHex: signPqMessage(account, message) };
+}
+
 export type RewardLinkState = "unsupported" | "node-wallet" | "this-wallet" | "other-wallet";
 
-export function rewardLinkState(node: LocalNodeStatus, walletAddress: string | null | undefined): RewardLinkState {
+export function rewardLinkState(node: LocalNodeStatus, walletAddress: string | null | undefined, pqAddress?: string | null): RewardLinkState {
   if (!node.rewardAddressSource || !isValidPeerId(node.peerId)) return "unsupported";
   if (node.rewardAddressSource === "node-wallet") return "node-wallet";
-  return walletAddress && node.rewardAddress?.toLowerCase() === walletAddress.toLowerCase() ? "this-wallet" : "other-wallet";
+  const linked = node.rewardAddress?.toLowerCase();
+  const mine = [walletAddress, pqAddress].some(address => address && linked === address.toLowerCase());
+  return mine ? "this-wallet" : "other-wallet";
 }

@@ -2,7 +2,7 @@ import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { sha3_256 } from "@noble/hashes/sha3.js";
-import { Mnemonic, SigningKey, getBytes, hexlify } from "ethers";
+import { Mnemonic, SigningKey, getBytes, hexlify, keccak256 } from "ethers";
 
 // IEUM Core src/pq.rs와 반드시 같아야 하는 값들입니다.
 export const PQ_ADDRESS_HRP = "ieum";
@@ -11,6 +11,11 @@ const ADDRESS_DOMAIN = new TextEncoder().encode("IEUM-PQ-ADDR-V1");
 const ML_DSA_44_VERSION = 1;
 const SEED_DOMAIN = new TextEncoder().encode("IEUM-PQ-WALLET-SEED-V1");
 export const NATIVE_TRANSFER_FEE = 21_000n;
+const EVM_ALIAS_DOMAIN = new TextEncoder().encode("IEUM-PQ-EVM-V1");
+const ACTION_DOMAIN = new TextEncoder().encode("IEUM-TX-ACTION-V1");
+const PQ_EVM_ACTION_TAG = 10;
+/** Core 프로토콜 v11부터 ieum1 계정이 계약을 부를 수 있습니다. */
+export const PQ_EVM_PROTOCOL_VERSION = 11;
 
 export interface PqAccount {
   address: string;
@@ -82,6 +87,80 @@ export function signLegacyTransfer(privateKey: string, from: string, to: string,
 export function nativeTransactionId(tx: NativeTransfer): string {
   const message = transferSigningBytes(tx.from, tx.to, BigInt(tx.amount), BigInt(tx.fee), BigInt(tx.nonce));
   return `0x${hexlify(sha256(concat(message, new TextEncoder().encode(tx.signature)))).slice(2)}`;
+}
+
+/**
+ * ieum1 계정이 계약 안에서 쓰는 0x 주소(msg.sender)입니다. Core `pq::pq_evm_address`와 같습니다.
+ * keccak256("IEUM-PQ-EVM-V1" ‖ 주소 버전 ‖ 주소 해시)의 뒤 20바이트이며 대응하는 0x 개인키는 없습니다.
+ */
+export function pqEvmAddress(address: string): string {
+  const { hrp, payload } = bech32mDecode(address.trim());
+  if (hrp !== PQ_ADDRESS_HRP || payload.length !== 33) throw new Error("ieum1 주소가 아닙니다.");
+  return `0x${keccak256(concat(EVM_ALIAS_DOMAIN, payload)).slice(-40)}`;
+}
+
+export interface PqEvmTransaction {
+  from: string;
+  to: string;
+  amount: string;
+  fee: string;
+  nonce: number;
+  action: { type: "pq_evm"; data: string; gas_limit: number; gas_price: number };
+  signature: string;
+}
+
+/** Core `Transaction::signing_bytes`의 PqEvm 거래 바이트입니다. */
+export function pqEvmSigningBytes(tx: Omit<PqEvmTransaction, "signature">): Uint8Array {
+  const { data, gas_limit: gasLimit, gas_price: gasPrice } = tx.action;
+  return concat(
+    transferSigningBytes(tx.from, tx.to, BigInt(tx.amount), BigInt(tx.fee), BigInt(tx.nonce)),
+    ACTION_DOMAIN,
+    Uint8Array.of(PQ_EVM_ACTION_TAG),
+    text(data),
+    u64(BigInt(gasLimit)),
+    u64(BigInt(gasPrice))
+  );
+}
+
+/**
+ * ieum1 계정의 계약 호출(to=계약 0x 주소) 또는 배포(to="")에 서명합니다.
+ * fee는 gasLimit × gasPrice로 정해지며 쓰지 않은 가스는 돌려받습니다.
+ */
+export function signPqEvmCall(
+  account: PqAccount,
+  to: string,
+  value: bigint,
+  data: string,
+  gasLimit: bigint,
+  gasPrice: bigint,
+  nonce: bigint
+): PqEvmTransaction {
+  const hex = data.toLowerCase().replace(/^0x/, "");
+  if (!/^([0-9a-f]{2})*$/.test(hex)) throw new Error("calldata가 올바른 hex가 아닙니다.");
+  if (to !== "" && !/^0x[0-9a-f]{40}$/.test(to.toLowerCase())) throw new Error("계약 주소 형식이 올바르지 않습니다.");
+  if (gasLimit <= 0n || gasLimit > 30_000_000n) throw new Error("gasLimit 범위를 벗어났습니다.");
+  if (gasPrice < 0n || gasPrice > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("gasPrice 범위를 벗어났습니다.");
+  if (nonce > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("nonce가 너무 큽니다.");
+  const unsigned = {
+    from: account.address,
+    to: to.toLowerCase(),
+    amount: value.toString(),
+    fee: (gasLimit * gasPrice).toString(),
+    nonce: Number(nonce),
+    action: { type: "pq_evm" as const, data: hex, gas_limit: Number(gasLimit), gas_price: Number(gasPrice) }
+  };
+  const signature = ml_dsa44.sign(pqEvmSigningBytes(unsigned), account.secretKey, { context: PQ_SIGNING_CONTEXT });
+  return { ...unsigned, signature: hexlify(concat(account.publicKey, signature)).slice(2) };
+}
+
+export function pqEvmTransactionId(tx: PqEvmTransaction): string {
+  return `0x${hexlify(sha256(concat(pqEvmSigningBytes(tx), new TextEncoder().encode(tx.signature)))).slice(2)}`;
+}
+
+/** 노드 보상 연결(reward_link.json)용 ML-DSA 서명입니다. 메시지는 Core `reward_link::registration_message`와 같습니다. */
+export function signPqMessage(account: PqAccount, message: Uint8Array): string {
+  const signature = ml_dsa44.sign(message, account.secretKey, { context: PQ_SIGNING_CONTEXT });
+  return hexlify(concat(account.publicKey, signature)).slice(2);
 }
 
 function nativeTransfer(from: string, to: string, amount: bigint, fee: bigint, nonce: bigint, signature: string): NativeTransfer {

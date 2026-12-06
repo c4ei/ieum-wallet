@@ -191,7 +191,11 @@ struct RewardLinkFile<'a> {
 /// 서명 검증은 Core가 시작할 때 다시 하므로, 여기서는 파일에 이상한 값이 들어가지 않게만 막습니다.
 fn validate_reward_link(address: &str, peer_id: &str, signature_hex: &str) -> Result<(), String> {
     let lower_hex = |value: &str| value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-    if address.len() != 42 || !address.starts_with("0x") || !lower_hex(&address[2..]) {
+    // ieum1(ML-DSA) 주소도 받습니다. 서명 자체는 Core가 연결 파일을 읽을 때 검증합니다.
+    let bech32 = |b: u8| b"qpzry9x8gf2tvdw0s3jn54khce6mua7l".contains(&b);
+    let is_pq = address.len() == 64 && address.starts_with("ieum1") && address[5..].bytes().all(bech32);
+    let is_legacy = address.len() == 42 && address.starts_with("0x") && lower_hex(&address[2..]);
+    if !is_pq && !is_legacy {
         return Err("보상 주소 형식이 올바르지 않습니다.".into());
     }
     // libp2p PeerId(base58btc)
@@ -199,7 +203,13 @@ fn validate_reward_link(address: &str, peer_id: &str, signature_hex: &str) -> Re
     if !(40..=64).contains(&peer_id.len()) || !peer_id.bytes().all(base58) {
         return Err("노드 PeerId 형식이 올바르지 않습니다.".into());
     }
-    if signature_hex.len() != 258 || !lower_hex(signature_hex) {
+    // secp256k1: 공개키 65 + r + s, ML-DSA-44/65: 공개키 ‖ 서명
+    let signature_length_ok = if is_pq {
+        matches!(signature_hex.len(), 7_464 | 10_522)
+    } else {
+        signature_hex.len() == 258
+    };
+    if !signature_length_ok || !lower_hex(signature_hex) {
         return Err("보상 주소 서명 형식이 올바르지 않습니다.".into());
     }
     Ok(())
@@ -920,6 +930,11 @@ mod tests {
         let saved: Value =
             serde_json::from_str(&fs::read_to_string(dir.path().join(REWARD_LINK_RELATIVE)).unwrap()).unwrap();
         assert_eq!(saved, json!({ "rewardAddress": address, "peerId": peer, "rewardSignatureHex": signature }));
+        // ieum1(ML-DSA-44) 주소는 공개키 ‖ 서명 길이(7,464 hex)를 받습니다.
+        let pq = "ieum1qxz6nwxygaagc5s0pgn9xzrvmjkmsfcg2dj82n3erlhktw28j3zswm776y6";
+        assert!(validate_reward_link(pq, peer, &"a".repeat(7_464)).is_ok());
+        assert!(validate_reward_link(pq, peer, &signature).is_err());
+        assert!(validate_reward_link(&pq.to_uppercase(), peer, &"a".repeat(7_464)).is_err());
     }
 
     #[test]
