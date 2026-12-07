@@ -147,7 +147,8 @@ jobs:
           dir="$RUNNER_TEMP/core"
           mkdir -p "$dir"
           # Windows 에서 만든 .sha256 은 CRLF 라 --check 대신 해시 값만 비교합니다.
-          sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+          # 표준입력으로 계산합니다(Windows 경로의 \ 때문에 sha256sum 출력 앞에 \ 가 붙는 것 방지).
+          sha() { if command -v sha256sum >/dev/null; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
           if gh release download "$CORE_REF" -R c4ei/ieum-chain -D "$dir" -p "$asset" -p "$asset.sha256" \
             && expected="$(cut -d' ' -f1 "$dir/$asset.sha256" | tr -d '\r\n')" \
             && [ -n "$expected" ] && [ "$(sha "$dir/$asset")" = "$expected" ]; then
@@ -157,7 +158,7 @@ jobs:
             echo "Using released IEUM Core $CORE_REF ($asset)"
             echo "downloaded=true" >> "$GITHUB_OUTPUT"
           else
-            echo "No release binary for $CORE_REF; building from source"
+            echo "No verified release binary for $CORE_REF (expected=${expected:-?} actual=$( [ -f "$dir/$asset" ] && sha "$dir/$asset" || echo none)); building from source"
             echo "downloaded=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Install static SQLite for Windows Normal core
