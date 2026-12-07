@@ -19,12 +19,13 @@ import {
   validateTransfer
 } from "./wallet";
 import { parseHexQuantity, rpcCall } from "./rpc";
-import { primaryName, resolveRecipient } from "./names";
+import { resolveRecipient } from "./names";
 import ServicesPanel, { type SentContract } from "./ServicesPanel";
 import MyNodeCard, { NodeRewardPromo } from "./MyNodeCard";
 import BackupPanel from "./BackupPanel";
 import QuantumAccountPanel from "./QuantumAccountPanel";
-import { isPqAddress, pqAccountFromMnemonic, signLegacyTransfer } from "./pq";
+import { isPqAddress, pqAccountFromMnemonic, pqEvmAddress, signLegacyTransfer, signPqEvmCall } from "./pq";
+import { CONTRACT_ACCOUNT_KEY, contractAccountAddress, loadContractAccount, primaryNameOf, type ContractAccount } from "./contractAccount";
 import type { ContractTx } from "./services";
 import {
   assertNoPendingTransaction,
@@ -252,6 +253,12 @@ export default function App() {
 
   const wallet = useMemo(() => (vault ? new Wallet(vault.privateKey) : null), [vault]);
   const pqAccount = useMemo(() => (vault?.mnemonic ? pqAccountFromMnemonic(vault.mnemonic) : null), [vault?.mnemonic]);
+  const pqEvmAlias = useMemo(() => (pqAccount ? pqEvmAddress(pqAccount.address) : ""), [pqAccount?.address]);
+  const [pqEvmActive, setPqEvmActive] = useState(false);
+  const [contractAccount, setContractAccount] = useState<ContractAccount>(loadContractAccount);
+  // v11(pq-evm)부터 이름·안전거래·공증 계약은 ieum1 계정(계약 안 주소 = pqEvmAlias)으로 호출합니다.
+  const usePqContracts = contractAccount === "pq" && !!pqAccount && pqEvmActive;
+  const contractAddress = contractAccountAddress(usePqContracts, pqEvmAlias, vault?.address ?? "");
 
   // 이름 계약 조회는 지갑이 검증한 같은 RPC 의 eth_call 만 씁니다(거래·서명 없음).
   const namesCall = (to: string, data: string) => rpcCall<string>(rpcUrl, "eth_call", [{ to, data }, "latest"]);
@@ -259,10 +266,10 @@ export default function App() {
   useEffect(() => {
     if (!vault?.address || !networkOk) { setMyName(null); return; }
     let alive = true;
-    void primaryName(vault.address, namesCall).then((name) => { if (alive) setMyName(name); });
+    void primaryNameOf([pqEvmAlias, vault.address], namesCall).then((name) => { if (alive) setMyName(name); });
     return () => { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vault?.address, rpcUrl, networkOk]);
+  }, [vault?.address, pqEvmAlias, rpcUrl, networkOk]);
 
   useEffect(() => {
     return installI18n(language);
@@ -745,6 +752,10 @@ export default function App() {
       }
       const value = await rpcCall<string>(activeRpcUrl, "eth_getBalance", [vault.address, "latest"]);
       setBalance(parseHexQuantity(value));
+      if (pqAccount) {
+        const pqInfo = await rpcCall<{ pqEvmActive?: boolean }>(activeRpcUrl, "ieum_pqEvmAddress", [pqAccount.address]).catch(() => null);
+        setPqEvmActive(!!pqInfo?.pqEvmActive);
+      } else setPqEvmActive(false);
       const reconciledHistory = await reconcilePendingTransfers(
         loadTransferHistory(vault.address),
         async hash => {
@@ -889,8 +900,9 @@ export default function App() {
   }
 
   // 이음 서비스(공증·안전거래) 계약 거래. 송금과 같은 nonce·중복 제출·확정 확인 규칙을 따릅니다.
-  async function sendContract(tx: ContractTx, label: string): Promise<SentContract> {
+  async function sendContract(tx: ContractTx, label: string, options: { legacy?: boolean } = {}): Promise<SentContract> {
     if (!wallet || !vault) throw new Error("지갑 잠금을 먼저 해제해 주세요.");
+    if (usePqContracts && !options.legacy) return sendPqContract(tx, label);
     if (sendInFlightRef.current) throw new Error("거래를 이미 제출하고 있습니다. 버튼을 다시 누르지 마세요.");
     sendInFlightRef.current = true;
     try {
@@ -947,6 +959,62 @@ export default function App() {
       setBusy(false);
       sendInFlightRef.current = false;
     }
+  }
+
+  // ieum1 계정의 계약 호출(PqEvm). ML-DSA 서명은 이 기기에서만 하고 ieum_sendSignedTransaction 으로 제출합니다.
+  // 수수료·value 는 ieum1 잔액과 계약 안 주소(pqEvmAlias)에 쌓인 잔액을 합쳐 냅니다.
+  async function sendPqContract(tx: ContractTx, label: string): Promise<SentContract> {
+    if (!vault || !pqAccount) throw new Error("양자내성 계정(SEED)이 없는 지갑입니다.");
+    if (sendInFlightRef.current) throw new Error("거래를 이미 제출하고 있습니다. 버튼을 다시 누르지 마세요.");
+    sendInFlightRef.current = true;
+    try {
+      if (!networkOk || !networkStatus?.readyForTransactions || networkStatus.recoveryActive) {
+        throw new Error("노드가 거래 가능한 정상 상태인지 지갑 탭에서 새로고침으로 먼저 확인해 주세요.");
+      }
+      setBusy(true);
+      const [latestNonceHex, pendingNonceHex, pqBalanceHex, aliasBalanceHex] = await Promise.all([
+        rpcCall<string>(rpcUrl, "eth_getTransactionCount", [pqAccount.address, "latest"]),
+        rpcCall<string>(rpcUrl, "eth_getTransactionCount", [pqAccount.address, "pending"]),
+        rpcCall<string>(rpcUrl, "eth_getBalance", [pqAccount.address, "latest"]),
+        rpcCall<string>(rpcUrl, "eth_getBalance", [pqEvmAlias, "latest"])
+      ]);
+      const latestNonce = parseHexQuantity(latestNonceHex);
+      const pendingNonce = parseHexQuantity(pendingNonceHex);
+      assertNoPendingTransaction(latestNonce, pendingNonce);
+      const estimate = parseHexQuantity(await rpcCall<string>(rpcUrl, "eth_estimateGas", [
+        { from: pqEvmAlias, to: tx.to, data: tx.data, value: toQuantity(tx.value) }
+      ]));
+      const gasLimit = (estimate * 12n) / 10n + 10_000n;
+      assertSufficientBalance(parseHexQuantity(pqBalanceHex) + parseHexQuantity(aliasBalanceHex), tx.value, 1, gasLimit);
+      const signed = signPqEvmCall(pqAccount, tx.to, tx.value, tx.data, gasLimit, 1n, pendingNonce);
+      const hash = await rpcCall<string>(rpcUrl, "ieum_sendSignedTransaction", [signed]);
+      setTransferHistory(saveTransfer(vault.address, {
+        hash,
+        to: tx.to,
+        amount: formatEther(tx.value),
+        sentAt: new Date().toISOString(),
+        status: "pending",
+        nonce: pendingNonce.toString()
+      }));
+      setMessage(`${label} 거래를 ieum1 계정으로 제출했습니다. 블록 확정을 확인하고 있습니다.`);
+      const status = await confirmTransaction(hash);
+      setTransferHistory(updateTransferStatus(vault.address, hash, status));
+      if (status !== "confirmed") throw new Error(confirmationMessage(status));
+      const receipt = await rpcCall<{ status?: string; logs?: { address: string; topics: string[] }[] }>(rpcUrl, "eth_getTransactionReceipt", [hash]);
+      setMessage(`${label}: ${confirmationMessage(status)}`);
+      return { hash, logs: receipt?.logs ?? [] };
+    } catch (error) {
+      const friendly = submissionErrorMessage(error);
+      throw friendly === String(error) ? error : new Error(friendly);
+    } finally {
+      setBusy(false);
+      sendInFlightRef.current = false;
+    }
+  }
+
+  function chooseContractAccount(next: ContractAccount) {
+    setContractAccount(next);
+    try { localStorage.setItem(CONTRACT_ACCOUNT_KEY, next); } catch { /* 저장 실패 시 이번 실행에만 적용 */ }
   }
 
   async function rebroadcastTransfer(item: TransferHistoryItem) {
@@ -1705,9 +1773,23 @@ export default function App() {
           : <p className="muted">최근 전송 내역이 없습니다.</p>}
       </section>
       </>}
+      {tab === "services" && vault && pqAccount && pqEvmActive && (
+        <section className="card contract-account">
+          <label>계약에 쓸 계정{" "}
+            <select value={contractAccount} onChange={(event) => chooseContractAccount(event.target.value as ContractAccount)} disabled={busy}>
+              <option value="pq">양자내성 ieum1 (권장)</option>
+              <option value="legacy">기존 0x 계정</option>
+            </select>
+          </label>
+          <p className="muted">{usePqContracts
+            ? `공증·안전거래는 ieum1 계정으로 서명하고, 계약 안에서는 ${pqEvmAlias} 주소로 보입니다. 0x 계정으로 만든 기존 거래는 "기존 0x 계정"을 골라 처리하세요.`
+            : "기존 0x 계정으로 계약을 호출합니다. 새 거래는 양자내성 ieum1 계정을 권장합니다."}</p>
+        </section>
+      )}
       {tab === "services" && vault && (
         <ServicesPanel
-          address={vault.address}
+          key={contractAddress}
+          address={contractAddress}
           ready={!!wallet && networkOk && !!networkStatus?.readyForTransactions && !networkStatus.recoveryActive}
           ethCall={namesCall}
           resolveParty={(input) => resolveRecipient(input, namesCall)}
@@ -1720,7 +1802,7 @@ export default function App() {
           wallet={wallet}
           address={vault.address}
           ready={!!wallet && networkOk && !!networkStatus?.readyForTransactions && !networkStatus.recoveryActive}
-          sendContract={sendContract}
+          sendContract={(tx, label) => sendContract(tx, label, { legacy: true })}
         />
       )}
       {tab === "grow" && <div className="columns">

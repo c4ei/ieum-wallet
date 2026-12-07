@@ -24,7 +24,15 @@ const required = new Map([
   ["git push origin refs/tags/wallet-normal-latest --force", "Normal latest 태그를 현재 소스로 이동해야 합니다."],
   ["git push origin refs/tags/wallet-light-latest --force", "Light latest 태그를 현재 소스로 이동해야 합니다."],
   ["validate-release-upgrade.mjs", "이미 배포된 버전의 재사용을 차단해야 합니다."],
+  ["gh release download \"$CORE_REF\" -R c4ei/ieum-chain", "Normal은 체인 릴리스 바이너리를 먼저 받아 코어 컴파일을 건너뛰어야 합니다."],
+  ["sha256sum --check \"$asset.sha256\"", "받은 체인 바이너리는 sha256으로 검증해야 합니다."],
+  ["shared-key: wallet-${{ matrix.edition }}-${{ matrix.platform }}", "릴리스는 main 예열 캐시와 같은 키를 써야 합니다."],
 ]);
+
+const warm = await readFile(".github/workflows/wallet-cache-warm.yml", "utf8");
+if (!warm.includes("shared-key: wallet-${{ matrix.edition }}-${{ matrix.platform }}")) {
+  throw new Error(".github/workflows/wallet-cache-warm.yml: 릴리스와 같은 캐시 키로 예열해야 합니다.");
+}
 
 // Chain 운영 태그는 v1.0.19.0처럼 4자리입니다. 3자리만 받으면 옛 v0.23.x Core가 Normal에 들어갑니다.
 const coreTagPattern = String.raw`refs/tags/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\(\.[0-9][0-9]*\)\{0,1\}\)$`;
