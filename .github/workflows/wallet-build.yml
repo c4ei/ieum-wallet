@@ -146,8 +146,11 @@ jobs:
           esac
           dir="$RUNNER_TEMP/core"
           mkdir -p "$dir"
-          if gh release download "$CORE_REF" -R c4ei/ieum-chain -D "$dir" -p "$asset" -p "$asset.sha256" 2>/dev/null \
-            && (cd "$dir" && { sha256sum --check "$asset.sha256" 2>/dev/null || shasum -a 256 --check "$asset.sha256"; }); then
+          # Windows 에서 만든 .sha256 은 CRLF 라 --check 대신 해시 값만 비교합니다.
+          sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+          if gh release download "$CORE_REF" -R c4ei/ieum-chain -D "$dir" -p "$asset" -p "$asset.sha256" \
+            && expected="$(cut -d' ' -f1 "$dir/$asset.sha256" | tr -d '\r\n')" \
+            && [ -n "$expected" ] && [ "$(sha "$dir/$asset")" = "$expected" ]; then
             mkdir -p ieum-chain-source/target/release
             mv "$dir/$asset" "ieum-chain-source/target/release/$exe"
             chmod +x "ieum-chain-source/target/release/$exe"

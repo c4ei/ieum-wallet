@@ -25,7 +25,7 @@ const required = new Map([
   ["git push origin refs/tags/wallet-light-latest --force", "Light latest 태그를 현재 소스로 이동해야 합니다."],
   ["validate-release-upgrade.mjs", "이미 배포된 버전의 재사용을 차단해야 합니다."],
   ["gh release download \"$CORE_REF\" -R c4ei/ieum-chain", "Normal은 체인 릴리스 바이너리를 먼저 받아 코어 컴파일을 건너뛰어야 합니다."],
-  ["sha256sum --check \"$asset.sha256\"", "받은 체인 바이너리는 sha256으로 검증해야 합니다."],
+  ["[ \"$(sha \"$dir/$asset\")\" = \"$expected\" ]", "받은 체인 바이너리는 sha256으로 검증해야 합니다."],
   ["shared-key: wallet-${{ matrix.edition }}-${{ matrix.platform }}", "릴리스는 main 예열 캐시와 같은 키를 써야 합니다."],
 ]);
 
