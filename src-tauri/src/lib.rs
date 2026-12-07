@@ -576,6 +576,10 @@ async fn rpc_call(
         "ieum_getRecoveryByTransaction",
         "ieum_sendCommunication",
         "ieum_pollCommunication",
+        // ieum1(ML-DSA)·0x→ieum1 이관 송금과 ieum1 계약 호출 제출
+        "ieum_sendSignedTransaction",
+        // v12 바이트당 수수료 계산
+        "ieum_feeQuote",
     ];
     if !ALLOWED.contains(&method.as_str()) {
         return Err(format!("지갑에서 허용하지 않은 RPC 메서드입니다: {method}"));

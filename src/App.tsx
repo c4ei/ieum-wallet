@@ -25,6 +25,7 @@ import MyNodeCard, { NodeRewardPromo } from "./MyNodeCard";
 import BackupPanel from "./BackupPanel";
 import QuantumAccountPanel from "./QuantumAccountPanel";
 import { isPqAddress, pqAccountFromMnemonic, pqEvmAddress, signLegacyTransfer, signPqEvmCall } from "./pq";
+import { fetchFeeQuote, legacyTransferFee, pqEvmGas } from "./feeQuote";
 import { CONTRACT_ACCOUNT_KEY, contractAccountAddress, loadContractAccount, primaryNameOf, type ContractAccount } from "./contractAccount";
 import type { ContractTx } from "./services";
 import {
@@ -846,7 +847,9 @@ export default function App() {
       assertNoPendingTransaction(latestNonce, pendingNonce);
       if (isPqAddress(recipient)) {
         // Ethereum 거래는 20바이트 주소만 담을 수 있어 ieum1 수신은 IEUM 네이티브 서명 거래로 보냅니다.
-        const native = signLegacyTransfer(vault.privateKey, vault.address, recipient, value, pendingNonce);
+        const fee = legacyTransferFee(await fetchFeeQuote(rpcUrl, vault.address));
+        assertSufficientBalance(balance, value, 1, fee);
+        const native = signLegacyTransfer(vault.privateKey, vault.address, recipient, value, pendingNonce, fee);
         const nativeHash = await rpcCall<string>(rpcUrl, "ieum_sendSignedTransaction", [native]);
         setTxHash(nativeHash);
         setTransferHistory(saveTransfer(vault.address, {
@@ -984,9 +987,10 @@ export default function App() {
       const estimate = parseHexQuantity(await rpcCall<string>(rpcUrl, "eth_estimateGas", [
         { from: pqEvmAlias, to: tx.to, data: tx.data, value: toQuantity(tx.value) }
       ]));
-      const gasLimit = (estimate * 12n) / 10n + 10_000n;
-      assertSufficientBalance(parseHexQuantity(pqBalanceHex) + parseHexQuantity(aliasBalanceHex), tx.value, 1, gasLimit);
-      const signed = signPqEvmCall(pqAccount, tx.to, tx.value, tx.data, gasLimit, 1n, pendingNonce);
+      const quote = await fetchFeeQuote(rpcUrl, pqAccount.address);
+      const { gasLimit, gasPrice } = pqEvmGas(quote, BigInt(tx.data.replace(/^0x/, "").length), estimate);
+      assertSufficientBalance(parseHexQuantity(pqBalanceHex) + parseHexQuantity(aliasBalanceHex), tx.value, 1, gasLimit * gasPrice);
+      const signed = signPqEvmCall(pqAccount, tx.to, tx.value, tx.data, gasLimit, gasPrice, pendingNonce);
       const hash = await rpcCall<string>(rpcUrl, "ieum_sendSignedTransaction", [signed]);
       setTransferHistory(saveTransfer(vault.address, {
         hash,
