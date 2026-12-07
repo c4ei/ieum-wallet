@@ -36,7 +36,7 @@ jobs:
       display_version: ${{ steps.version.outputs.display_version }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - name: Validate source versions and signing secret
         shell: bash
@@ -177,7 +177,7 @@ jobs:
             exit 1
           fi
           echo "Verified IEUM Core $CORE_REF (Cargo $version)"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
       # 태그 빌드는 main 캐시만 복원할 수 있어 저장은 wallet-cache-warm.yml(main)이 맡습니다.
@@ -238,7 +238,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-linux-android }
@@ -272,7 +272,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-linux-android }
