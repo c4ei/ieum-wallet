@@ -1,7 +1,7 @@
 import { Interface, ZeroAddress, getAddress, isAddress } from "ethers";
 
 // IEUM 이름 서비스(.ieum) 계약. 조회는 지갑이 이미 Chain ID·genesis 를 검증한 RPC 로 eth_call 만 합니다.
-export const NAMES_CONTRACT = "0x0336E6A1ff78F930aCB6Abd87783A27F50e6B97f";
+export const NAMES_CONTRACT = "0x0Fd7daEe9Acaa687f2342651dCf08125F705505e";
 export const NAME_PATTERN = /^(?!-)[a-z0-9-]{3,32}(?<!-)$/;
 
 const names = new Interface([

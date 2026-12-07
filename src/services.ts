@@ -1,8 +1,8 @@
 import { Interface, ZeroAddress, formatEther, getAddress, id as keccakText, isAddress, parseEther } from "ethers";
 
 // 이음 서비스(파일 공증·안전거래) 계약. 조회는 지갑이 Chain ID·genesis 를 검증한 RPC 로 eth_call 만 합니다.
-export const ATTEST_CONTRACT = "0x75c78722190b99500578f981f8c7cf566D2411Bb";
-export const ESCROW_CONTRACT = "0x6A9DE349417f0a4A3E0a51CcB0cC0db1d249687E";
+export const ATTEST_CONTRACT = "0x35328C65D8050dC69b52182c3FF73B97A2073D2E";
+export const ESCROW_CONTRACT = "0x1bcc24795e804Fc7146378e3AB6Bf7B4C5Ffeb25";
 /** 운영팀 중재 지갑(분쟁 판정용). 서버 지급 지갑과 다른 지갑입니다. */
 export const TEAM_ARBITER = "0xDca753bB59C0c23c7A490580DDB127eb723dEa33";
 export const FILE_SCHEMA = keccakText("ieum.file.v1");
