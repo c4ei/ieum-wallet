@@ -128,8 +128,37 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libfuse2 xdg-utils libsqlite3-dev
+      # 체인 릴리스에 이미 서명·검증된 바이너리가 있으면 그대로 받아 코어 컴파일(3~8분)을 건너뜁니다.
+      - name: Download released IEUM Core
+        id: core-download
+        if: matrix.edition == 'normal'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_REF: ${{ steps.resolve-core.outputs.core_ref }}
+        run: |
+          case "${{ runner.os }}-${{ runner.arch }}" in
+            Linux-X64) asset=ieum-chain-linux-x86_64; exe=ieum-chain ;;
+            Windows-X64) asset=ieum-chain-windows-x86_64.exe; exe=ieum-chain.exe ;;
+            macOS-X64) asset=ieum-chain-macos-x86_64; exe=ieum-chain ;;
+            macOS-ARM64) asset=ieum-chain-macos-aarch64; exe=ieum-chain ;;
+            *) echo "downloaded=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          dir="$RUNNER_TEMP/core"
+          mkdir -p "$dir"
+          if gh release download "$CORE_REF" -R c4ei/ieum-chain -D "$dir" -p "$asset" -p "$asset.sha256" 2>/dev/null \
+            && (cd "$dir" && { sha256sum --check "$asset.sha256" 2>/dev/null || shasum -a 256 --check "$asset.sha256"; }); then
+            mkdir -p ieum-chain-source/target/release
+            mv "$dir/$asset" "ieum-chain-source/target/release/$exe"
+            chmod +x "ieum-chain-source/target/release/$exe"
+            echo "Using released IEUM Core $CORE_REF ($asset)"
+            echo "downloaded=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No release binary for $CORE_REF; building from source"
+            echo "downloaded=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Install static SQLite for Windows Normal core
-        if: runner.os == 'Windows' && matrix.edition == 'normal'
+        if: runner.os == 'Windows' && matrix.edition == 'normal' && steps.core-download.outputs.downloaded != 'true'
         shell: pwsh
         run: |
           vcpkg install sqlite3:x64-windows-static-md
@@ -151,18 +180,20 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
+      # 태그 빌드는 main 캐시만 복원할 수 있어 저장은 wallet-cache-warm.yml(main)이 맡습니다.
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: |
-            src-tauri -> target
-            ieum-chain-source -> target
+          shared-key: wallet-${{ matrix.edition }}-${{ matrix.platform }}
+          save-if: false
+          workspaces: src-tauri -> target
       - run: npm ci
-      - name: Build and stage IEUM Core
-        if: matrix.edition == 'normal'
+      - name: Build IEUM Core from source
+        if: matrix.edition == 'normal' && steps.core-download.outputs.downloaded != 'true'
         shell: bash
-        run: |
-          cargo build --release --locked --manifest-path ieum-chain-source/Cargo.toml
-          node scripts/stage-core-sidecar.mjs
+        run: cargo build --release --locked --manifest-path ieum-chain-source/Cargo.toml
+      - name: Stage IEUM Core sidecar
+        if: matrix.edition == 'normal'
+        run: node scripts/stage-core-sidecar.mjs
       - run: node scripts/prepare-edition.mjs ${{ matrix.edition }}
       # 커밋된 Cargo.lock 을 그대로 씁니다(매번 새로 만들면 tauri 크레이트가 npm 패키지보다 앞서 빌드 실패).
       - name: Verify Tauri Rust and npm versions match

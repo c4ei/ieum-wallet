@@ -145,7 +145,7 @@ export default function QuantumAccountPanel({ vault, rpcUrl, legacyBalance, netw
       </div>}
       <details className="pq-advanced">
         <summary>계약용 주소 · 서버 노드 보상</summary>
-        <p className="muted">계약(이름·상품권 등) 안에서 이 계정은 아래 0x 주소로 보입니다. 이 주소로 들어온 코인은 다음 계약 거래 때 ieum1 잔액으로 합쳐집니다. (Core 프로토콜 v11부터)</p>
+        <p className="muted">계약(이름·공증·안전거래 등) 안에서 이 계정은 아래 0x 주소로 보입니다. 이 주소로 들어온 코인은 다음 계약 거래 때 ieum1 잔액으로 합쳐집니다. (Core 프로토콜 v11부터)</p>
         <code className="pq-address">{evmAddress}</code>
         <form onSubmit={makeServerLink} className="stack">
           <label>서버 노드 PeerId<input value={serverPeerId} onChange={event => { setServerPeerId(event.target.value); setServerLink(""); }} placeholder="12D3KooW..." /></label>

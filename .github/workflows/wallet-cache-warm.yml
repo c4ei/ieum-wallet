@@ -1,0 +1,69 @@
+name: Warm wallet release build cache
+
+# 태그 릴리스 빌드는 main 브랜치에서 저장된 캐시만 복원할 수 있습니다.
+# 의존성이 바뀔 때와 매주 한 번 main에서 에디션·플랫폼별 Rust 의존성 캐시를 미리 만들어 릴리스 시간을 줄입니다.
+"on":
+  push:
+    branches:
+      - main
+    paths:
+      - src-tauri/Cargo.lock
+      - src-tauri/Cargo.toml
+      - package-lock.json
+      - .github/workflows/wallet-cache-warm.yml
+  schedule:
+    - cron: "41 18 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wallet-cache-warm
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    name: warm ${{ matrix.edition }} / ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [light, normal]
+        platform: [Windows, Ubuntu, macOS-Intel, macOS-Apple-Silicon]
+        include:
+          - { platform: Windows, os: windows-latest }
+          - { platform: Ubuntu, os: ubuntu-22.04 }
+          - { platform: macOS-Intel, os: macos-15-intel }
+          - { platform: macOS-Apple-Silicon, os: macos-15 }
+          - { edition: light, features: "" }
+          - { edition: normal, features: "--features embedded-core" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Ubuntu dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libfuse2 xdg-utils
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      # wallet-build.yml 의 desktop 작업과 같은 shared-key 를 써야 릴리스가 이 캐시를 복원합니다.
+      - uses: swatinem/rust-cache@v2
+        with:
+          shared-key: wallet-${{ matrix.edition }}-${{ matrix.platform }}
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - run: node scripts/prepare-edition.mjs ${{ matrix.edition }}
+      # Normal 은 externalBin 이 있어야 빌드되므로 빈 자리표시 파일만 둡니다(배포되지 않음).
+      - name: Placeholder IEUM Core sidecar
+        if: matrix.edition == 'normal'
+        shell: bash
+        run: |
+          triple="$(rustc --print host-tuple)"
+          suffix=""; [ "${{ runner.os }}" = "Windows" ] && suffix=".exe"
+          mkdir -p src-tauri/binaries
+          : > "src-tauri/binaries/ieum-chain-$triple$suffix"
+      - name: Build release dependencies
+        run: npm run tauri -- build --no-bundle --config src-tauri/tauri.${{ matrix.edition }}.conf.json ${{ matrix.features }}
