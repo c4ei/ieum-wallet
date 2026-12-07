@@ -2,8 +2,9 @@ import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { formatAah, validateTransfer } from "./wallet";
 import { parseHexQuantity, rpcCall } from "./rpc";
 import { assertNoPendingTransaction, assertSufficientBalance, submissionErrorMessage } from "./transactionSubmission";
-import { NATIVE_TRANSFER_FEE, isPqAddress, pqAccountFromMnemonic, pqEvmAddress, signLegacyTransfer, signPqTransfer, type NativeTransfer } from "./pq";
+import { isPqAddress, pqAccountFromMnemonic, pqEvmAddress, signLegacyTransfer, signPqTransfer, type NativeTransfer } from "./pq";
 import { signPqRewardLink } from "./myNode";
+import { fetchFeeQuote, legacyTransferFee, pqTransferFee } from "./feeQuote";
 
 interface Props {
   vault: { address: string; privateKey: string; mnemonic?: string };
@@ -13,7 +14,7 @@ interface Props {
   onSubmitted: () => Promise<void> | void;
 }
 
-type Pending = { kind: "migrate" | "send"; to: string; amount: bigint };
+type Pending = { kind: "migrate" | "send"; to: string; amount: bigint; fee: bigint };
 
 /** ML-DSA-44(FIPS 204) 양자내성 계정. 같은 12단어 SEED에서 만들어지며 별도 백업이 필요 없습니다. */
 export default function QuantumAccountPanel({ vault, rpcUrl, legacyBalance, networkReady, onSubmitted }: Props) {
@@ -81,19 +82,21 @@ export default function QuantumAccountPanel({ vault, rpcUrl, legacyBalance, netw
     }
   }
 
-  function requestMigrate() {
-    const amountToMove = legacyBalance - NATIVE_TRANSFER_FEE;
-    if (amountToMove <= 0n) return setStatus("옮길 0x 잔액이 없습니다.");
-    setPending({ kind: "migrate", to: account!.address, amount: amountToMove });
+  async function requestMigrate() {
+    const fee = legacyTransferFee(await fetchFeeQuote(rpcUrl, vault.address));
+    const amountToMove = legacyBalance - fee;
+    if (amountToMove <= 0n) return setStatus("옮길 0x 잔액이 수수료보다 적습니다.");
+    setPending({ kind: "migrate", to: account!.address, amount: amountToMove, fee });
   }
 
-  function requestSend(event: FormEvent) {
+  async function requestSend(event: FormEvent) {
     event.preventDefault();
     try {
       const recipient = to.trim();
       const value = validateTransfer(recipient, amount);
-      assertSufficientBalance(balance ?? 0n, value);
-      setPending({ kind: "send", to: recipient, amount: value });
+      const fee = pqTransferFee(await fetchFeeQuote(rpcUrl, account!.address));
+      assertSufficientBalance(balance ?? 0n, value, 1, fee);
+      setPending({ kind: "send", to: recipient, amount: value, fee });
     } catch (error) {
       setStatus(String(error instanceof Error ? error.message : error));
     }
@@ -106,10 +109,10 @@ export default function QuantumAccountPanel({ vault, rpcUrl, legacyBalance, netw
       if (!networkReady) throw new Error("노드가 송금 가능한 정상 상태인지 먼저 새로고침으로 확인해 주세요.");
       if (pending.kind === "migrate") {
         const nonce = await nonceOf(vault.address);
-        await submit(signLegacyTransfer(vault.privateKey, vault.address, account!.address, pending.amount, nonce));
+        await submit(signLegacyTransfer(vault.privateKey, vault.address, account!.address, pending.amount, nonce, pending.fee));
       } else {
         const nonce = await nonceOf(account!.address);
-        await submit(signPqTransfer(account!, pending.to, pending.amount, nonce));
+        await submit(signPqTransfer(account!, pending.to, pending.amount, nonce, pending.fee));
         setTo(""); setAmount("");
       }
       await onSubmitted();
@@ -132,7 +135,7 @@ export default function QuantumAccountPanel({ vault, rpcUrl, legacyBalance, netw
         <button type="button" className="secondary small" onClick={() => void refreshBalance()}>새로고침</button>
       </div>
       <p className="muted">같은 12단어 SEED에서 만들어지므로 따로 백업할 필요가 없습니다. 0x 계정은 공개키가 드러나면 미래의 양자 컴퓨터에 취약하므로, 잔액을 ieum1로 옮겨 두는 것을 권장합니다.</p>
-      <button type="button" onClick={requestMigrate} disabled={busy || legacyBalance <= NATIVE_TRANSFER_FEE}>0x 잔액 전부 ieum1로 옮기기</button>
+      <button type="button" onClick={() => void requestMigrate()} disabled={busy || legacyBalance <= 0n}>0x 잔액 전부 ieum1로 옮기기</button>
       <form onSubmit={requestSend} className="stack">
         <label>받는 주소<input value={to} onChange={event => { setTo(event.target.value); setPending(null); }} placeholder="ieum1... 또는 0x..." required /></label>
         <label>수량<input value={amount} onChange={event => { setAmount(event.target.value); setPending(null); }} inputMode="decimal" placeholder="0.0" required /></label>
@@ -140,7 +143,7 @@ export default function QuantumAccountPanel({ vault, rpcUrl, legacyBalance, netw
       </form>
       {pending && <div className="pq-confirm">
         <p><b>{formatAah(pending.amount)}</b>를 {pending.kind === "migrate" ? "0x 계정에서 내 ieum1 계정으로" : "ieum1 계정에서"} 보냅니다.</p>
-        <p className="muted">받는 주소 <code>{pending.to}</code> · 수수료 0.000000000000021 IEUM · 전송 후 취소할 수 없습니다.</p>
+        <p className="muted">받는 주소 <code>{pending.to}</code> · 수수료 {formatAah(pending.fee)}(바이트당 요금) · 전송 후 취소할 수 없습니다.</p>
         <div className="actions"><button type="button" onClick={() => void confirm()} disabled={busy}>{busy ? "제출 중…" : "확인하고 보내기"}</button><button type="button" className="secondary" onClick={() => setPending(null)} disabled={busy}>취소</button></div>
       </div>}
       <details className="pq-advanced">
