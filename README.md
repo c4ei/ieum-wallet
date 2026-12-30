@@ -1,4 +1,9 @@
-# IEUM Wallet v1.0.5.0
+# IEUM Wallet v1.0.8.0
+
+> **지금 받을 수 있는 것 (2026-12-30)**
+> - Windows·Ubuntu: [Normal 1.0.8.0 릴리스](https://github.com/c4ei/ieum-wallet/releases) (체인 v12 바이트당 수수료 대응). 1.0.7.0 이하는 v12 이후 송금이 거절되니 꼭 올려 주세요.
+> - Android: 공개 릴리스에 있는 APK(v0.0.9.1)는 양자내성 전환 이전 버전이라 **지금 체인에서는 쓸 수 없습니다.** 최신 Light APK는 CI 빌드 산출물로만 있고 정식 배포 전입니다. 휴대폰에서는 웹 지갑 <https://iem.aah.name/wallet>을 쓰세요.
+> - 브라우저: [이음 지갑 크롬 확장](https://github.com/c4ei/ieum-extension)
 
 > **양자내성 계정(ieum1) 지원** — 같은 12단어 SEED에서 FIPS 204 ML-DSA-44 계정을 만들어, 양자 컴퓨터로도 서명을 위조할 수 없는 `ieum1…` 주소로 보관·송금합니다. 자세한 내용은 [`docs/VERSION_1.0.4.0_PQ_ACCOUNT.md`](docs/VERSION_1.0.4.0_PQ_ACCOUNT.md).
 
